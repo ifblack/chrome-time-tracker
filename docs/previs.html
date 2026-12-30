@@ -151,12 +151,12 @@ function catmullRom(p0, p1, p2, p3, t) {
 const DURATION = 20.0;
 
 const KEYFRAMES = [
-  { t: 0.0,  pos: [-11.5, 8.2, 13.5], target: [0.0, 1.3, 0.0],  fov: 44 }, // K0: Establishing high 3/4
-  { t: 4.0,  pos: [-4.8,  3.8,  7.6], target: [-1.2, 1.9, 0.0], fov: 46 }, // K1: Dive toward floating browser tabs
-  { t: 8.0,  pos: [ 0.5,  3.4,  6.2], target: [0.0, 2.2, 0.0],  fov: 48 }, // K2: Face-on 7-category donut rising
-  { t: 12.5, pos: [ 6.8,  3.6,  5.2], target: [2.6, 1.2, -1.5], fov: 46 }, // K3: Arc around timeline blocks
-  { t: 16.5, pos: [ 4.2,  3.3, -6.8], target: [1.5, 1.4, -2.5], fov: 45 }, // K4: Push to padlock + local vault + cloud arc
-  { t: 20.0, pos: [-8.5,  8.8, -11.5], target: [0.4, 1.2, -0.6], fov: 44 }, // K5: Pull-back hero finale
+  { t: 0.0,  pos: [-11.0, 7.8, 13.5], target: [0.0, 1.8, -0.5],  fov: 44 }, // K0: Establishing high 3/4
+  { t: 4.0,  pos: [-3.2,  3.1,  8.0], target: [-2.2, 2.2,  0.0], fov: 46 }, // K1: Clean unobstructed main laptop + tabs above
+  { t: 8.0,  pos: [ 0.2,  3.0,  9.2], target: [ 0.1, 2.2, -0.2], fov: 48 }, // K2: Laptop left + 7-ring right, tabs flying into ring!
+  { t: 12.5, pos: [ 6.8,  3.6,  6.2], target: [ 6.4, 2.3, -1.6], fov: 46 }, // K3: Timeline towers below + clear glass board above
+  { t: 16.5, pos: [ 2.2,  3.2, -9.8], target: [ 0.4, 1.5, -4.0], fov: 46 }, // K4: Vault lock + sync packets flying to admin laptop
+  { t: 20.0, pos: [-9.0,  8.8, -12.0], target: [ 0.8, 1.6, -1.0], fov: 44 }, // K5: Balanced hero pull-back finale
 ];
 
 const SHOTS = [
@@ -495,113 +495,118 @@ function buildScene(t) {
 
   // 1. Minimal clay desk plinth grows outward smoothly (0.0 -> 1.2s)
   const deskG = easeOutBack(win(t, 0.0, 1.2));
-  polys.push(...makeBox(0, -0.25, -0.5, 16 * deskG, 0.5, 12 * deskG, CLAY_DARK));
+  polys.push(...makeBox(1.8, -0.25, -1.0, 20 * deskG, 0.5, 13 * deskG, CLAY_DARK));
 
-  // 2. White-model laptop base grows & lid hinges open (0.3 -> 2.1s)
+  // 2. Main laptop (left, completely unobstructed!) — x: -2.2, z: 0.0
+  const lapX = -2.2;
   const baseG = easeOutBack(win(t, 0.3, 1.0));
-  polys.push(...makeBox(-1.6, 0.14 * baseG, 0.4, 4.6 * baseG, 0.24 * baseG, 3.0 * baseG, CLAY));
+  polys.push(...makeBox(lapX, 0.14 * baseG, 0.4, 4.4 * baseG, 0.24 * baseG, 2.8 * baseG, CLAY));
   const lidG = easeOutCubic(win(t, 0.8, 1.4));
-  const lidH = 2.7 * lidG;
-  polys.push(...makeBox(-1.6, 0.22 + lidH / 2, -1.05, 4.6 * baseG, Math.max(0.05, lidH), 0.16, CLAY));
-  // REAL 3D screen mapped directly onto the laptop display!
+  const lidH = 2.65 * lidG;
+  polys.push(...makeBox(lapX, 0.22 + lidH / 2, -0.95, 4.4 * baseG, Math.max(0.05, lidH), 0.16, CLAY));
   if (showUI && lidG > 0.65) {
     const scrTex = t < 4.3 ? TEX.pain : TEX.popup;
-    polys.push(makeScreenQuad(-1.6, 0.25 + lidH * 0.51, -0.92, 4.18 * baseG, 2.25 * lidG, 0, scrTex));
+    polys.push(makeScreenQuad(lapX, 0.25 + lidH * 0.51, -0.84, 4.02 * baseG, 2.18 * lidG, 0, scrTex));
   } else if (lidG > 0.2) {
-    polys.push(...makeBox(-1.6, 0.25 + lidH * 0.51, -0.94, 4.2 * baseG, 2.25 * lidG, 0.04, CLAY_DEEP));
+    polys.push(...makeBox(lapX, 0.25 + lidH * 0.51, -0.85, 4.02 * baseG, 2.18 * lidG, 0.04, CLAY_DEEP));
   }
 
-  // 3. Staggered popping browser tabs with continuous gentle float (1.8 -> 4.2s)
-  const tabs = [
-    { x: -3.2, y0: 2.35, z: 0.7, col: ACCENTS.study, delay: 1.8 },
-    { x: -1.6, y0: 2.65, z: 1.15, col: ACCENTS.work,  delay: 2.25 },
-    { x:  0.0, y0: 2.25, z: 0.7, col: ACCENTS.game,  delay: 2.7 },
-  ];
-  for (let i = 0; i < tabs.length; i++) {
-    const tb = tabs[i];
-    const g = easeOutBack(win(t, tb.delay, 0.85));
-    if (g <= 0.01) continue;
-    const bob = Math.sin(t * 2.2 + i * 1.4) * 0.1;
-    const y = tb.y0 * Math.min(1.08, g) + bob;
-    polys.push(...makeBox(tb.x, y, tb.z, 1.28 * g, 0.86 * g, 0.09, CLAY));
-    polys.push(...makeBox(tb.x, y + 0.31 * g, tb.z + 0.06, 1.08 * g, 0.14 * g, 0.03, tb.col));
-    polys.push(...makeBox(tb.x - 0.12 * g, y + 0.02 * g, tb.z + 0.055, 0.8 * g, 0.07 * g, 0.02, CLAY_DARK));
-    polys.push(...makeBox(tb.x - 0.2 * g, y - 0.14 * g, tb.z + 0.055, 0.62 * g, 0.07 * g, 0.02, CLAY_DARK));
-  }
-
-  // 4. Sculpted 7-category donut ring: GROWS segment-by-segment clockwise (3.8 -> 7.6s)
+  // 3. Sculpted 7-category donut ring (cleanly to the RIGHT of laptop — ZERO overlap!)
+  const ringX = 2.25;
   const ringRise = easeOutBack(win(t, 3.8, 1.1));
-  const ringY = (0.4 + ringRise * 2.15) + Math.sin(t * 1.4) * 0.09;
+  const ringY = (0.35 + ringRise * 2.1) + Math.sin(t * 1.4) * 0.08;
   const segSpecs = [
-    ["study",  0.00, 0.25],
-    ["work",   0.27, 0.48],
-    ["game",   0.50, 0.65],
-    ["video",  0.67, 0.78],
-    ["social", 0.80, 0.88],
-    ["system", 0.90, 0.95],
-    ["other",  0.97, 0.99],
+    ["study",  0.00, 0.25, 4.6],
+    ["work",   0.27, 0.48, 5.2],
+    ["game",   0.50, 0.65, 5.8],
+    ["video",  0.67, 0.78, 6.2],
+    ["social", 0.80, 0.88, 6.5],
+    ["system", 0.90, 0.95, 6.8],
+    ["other",  0.97, 0.99, 7.0],
   ];
   for (let i = 0; i < segSpecs.length; i++) {
-    const [k, s0, s1] = segSpecs[i];
-    const sg = easeOutCubic(win(t, 4.0 + i * 0.28, 0.75));
+    const [k, s0, s1, startT] = segSpecs[i];
+    const sg = easeOutCubic(win(t, startT, 0.65));
     if (sg <= 0.02) continue;
     const sweepEnd = s0 + (s1 - s0) * sg;
     const a0 = -Math.PI / 2 + s0 * Math.PI * 2;
     const a1 = -Math.PI / 2 + sweepEnd * Math.PI * 2;
-    const pop = Math.sin(sg * Math.PI) * 0.09;
-    polys.push(...makeArcPrism(0.2, ringY, 0.0, 0.95, 1.48 + pop, 0.28, a0, a1, ACCENTS[k], 8));
+    const pop = Math.sin(sg * Math.PI) * 0.14; // punchy absorption pulse when tab lands!
+    polys.push(...makeArcPrism(ringX, ringY, -0.15, 0.92, 1.44 + pop, 0.28, a0, a1, ACCENTS[k], 8));
   }
 
-  // 5. Chronological timeline towers: staggered vertical EQUALIZER growth (8.0 -> 11.4s)
+  // 4. Interactive 3D browser tabs: spawn ABOVE laptop (never blocking screen!),
+  //    then physically FLY along an arc INTO the 7-category ring and get absorbed!
+  const tabs = [
+    { sx: -3.5, sy: 3.85, sz: -0.7, tx: ringX + 0.85, ty: ringY + 0.85, tz: -0.15, col: ACCENTS.study, popAt: 1.8, flyAt: 4.1 },
+    { sx: -2.2, sy: 4.15, sz: -0.7, tx: ringX + 1.05, ty: ringY - 0.55, tz: -0.15, col: ACCENTS.work,  popAt: 2.2, flyAt: 4.7 },
+    { sx: -0.9, sy: 3.85, sz: -0.7, tx: ringX - 0.65, ty: ringY - 0.85, tz: -0.15, col: ACCENTS.game,  popAt: 2.6, flyAt: 5.3 },
+  ];
+  for (let i = 0; i < tabs.length; i++) {
+    const tb = tabs[i];
+    const pop = easeOutBack(win(t, tb.popAt, 0.65));
+    if (pop <= 0.01) continue;
+    const fly = win(t, tb.flyAt, 0.78);
+    if (fly >= 1.0) continue; // absorbed into its donut segment!
+    const fe = easeOutCubic(fly);
+    const scale = pop * (1 - fe * 0.82);
+    const x = tb.sx + (tb.tx - tb.sx) * fe;
+    const y = tb.sy + (tb.ty - tb.sy) * fe + Math.sin(fe * Math.PI) * 1.15 + Math.sin(t * 2.4 + i) * 0.06 * (1 - fe);
+    const z = tb.sz + (tb.tz - tb.sz) * fe + Math.sin(fe * Math.PI) * 0.9;
+    polys.push(...makeBox(x, y, z, 1.18 * scale, 0.78 * scale, 0.08, CLAY));
+    polys.push(...makeBox(x, y + 0.27 * scale, z + 0.05 * scale, 0.98 * scale, 0.13 * scale, 0.03, tb.col));
+    polys.push(...makeBox(x - 0.1 * scale, y, z + 0.045 * scale, 0.72 * scale, 0.06 * scale, 0.02, CLAY_DARK));
+  }
+
+  // 5. Chronological timeline towers (far right) + STANDING GLASS BOARD cleanly ABOVE them!
   const tlBlocks = [
-    { x: 2.8, h: 0.9,  col: ACCENTS.study, delay: 8.0 },
-    { x: 3.6, h: 1.75, col: ACCENTS.work,  delay: 8.35 },
-    { x: 4.4, h: 1.25, col: ACCENTS.game,  delay: 8.7 },
-    { x: 5.2, h: 0.75, col: ACCENTS.video, delay: 9.05 },
-    { x: 6.0, h: 1.5,  col: ACCENTS.social, delay: 9.4 },
-    { x: 6.8, h: 1.05, col: ACCENTS.study, delay: 9.75 },
+    { x: 4.8, h: 0.85, col: ACCENTS.study, delay: 8.0 },
+    { x: 5.55, h: 1.55, col: ACCENTS.work,  delay: 8.3 },
+    { x: 6.3, h: 1.15, col: ACCENTS.game,  delay: 8.6 },
+    { x: 7.05, h: 0.72, col: ACCENTS.video, delay: 8.9 },
+    { x: 7.8, h: 1.35, col: ACCENTS.social, delay: 9.2 },
+    { x: 8.55, h: 0.98, col: ACCENTS.study, delay: 9.5 },
   ];
   for (let i = 0; i < tlBlocks.length; i++) {
     const b = tlBlocks[i];
-    const g = easeOutBack(win(t, b.delay, 0.9));
+    const g = easeOutBack(win(t, b.delay, 0.85));
     if (g <= 0.01) continue;
-    const pulse = 1 + Math.sin(t * 2.5 + i * 0.9) * 0.04;
+    const pulse = 1 + Math.sin(t * 2.4 + i * 0.9) * 0.035;
     const bh = b.h * g * pulse;
-    polys.push(...makeBox(b.x, bh / 2, -0.8, 0.56, bh, 0.82, b.col));
-    polys.push(...makeBox(b.x, bh + 0.04, -0.8, 0.58, 0.07, 0.84, CLAY));
+    polys.push(...makeBox(b.x, bh / 2, -0.7, 0.54, bh, 0.78, b.col));
+    polys.push(...makeBox(b.x, bh + 0.04, -0.7, 0.56, 0.06, 0.8, CLAY));
   }
-  // REAL 3D standing glass timeline board right behind the bars!
+  // Raised glass timeline board sits ABOVE the tallest tower so ZERO text is blocked!
   const tlg = easeOutBack(win(t, 8.2, 0.9));
   if (showUI && tlg > 0.1) {
-    polys.push(...makeBox(4.8, 2.55 * tlg, -1.65, 3.6 * tlg, 2.28 * tlg, 0.1, CLAY));
-    polys.push(makeScreenQuad(4.8, 2.55 * tlg, -1.58, 3.45 * tlg, 2.15 * tlg, 0, TEX.timeline));
+    polys.push(...makeBox(6.65, 3.2 * tlg, -1.55, 3.9 * tlg, 2.32 * tlg, 0.1, CLAY));
+    polys.push(makeScreenQuad(6.65, 3.2 * tlg, -1.48, 3.74 * tlg, 2.18 * tlg, 0, TEX.timeline));
   }
 
-  // 6. Local vault cube + padlock snap-down + REAL 3D front screen (11.8 -> 14.5s)
+  // 6. Local vault cube + padlock snap-down + REAR 3D screen facing K4 camera
   const vg = easeOutBack(win(t, 11.8, 1.1));
   if (vg > 0.01) {
-    polys.push(...makeBox(1.8, 0.9 * vg, -3.2, 1.9 * vg, 1.9 * vg, 1.4 * vg, CLAY));
+    polys.push(...makeBox(2.0, 1.0 * vg, -4.1, 2.1 * vg, 2.0 * vg, 1.45 * vg, CLAY));
     if (showUI && vg > 0.7) {
-      // Mount the vault info screen directly on the REAR face (facing K4 camera!) & angled tablet
-      polys.push(makeScreenQuad(1.8, 1.05 * vg, -3.93, 1.65 * vg, 1.08 * vg, Math.PI, TEX.vault));
+      polys.push(makeScreenQuad(2.0, 1.05 * vg, -4.86, 1.92 * vg, 1.24 * vg, Math.PI, TEX.vault));
     }
     const lg = easeOutBack(win(t, 12.6, 0.7));
     if (lg > 0.01) {
       const shackleDrop = (1 - easeOutCubic(win(t, 13.2, 0.5))) * 0.22;
-      polys.push(...makeBox(1.8, 1.25 * vg, -2.42, 0.72 * lg, 0.62 * lg, 0.22, [15, 23, 42]));
-      polys.push(...makeArcPrism(1.8, 1.56 + shackleDrop, -2.42, 0.17, 0.27, 0.16, Math.PI, 0, CLAY_DEEP, 8));
+      polys.push(...makeBox(2.0, 1.35 * vg, -3.32, 0.72 * lg, 0.62 * lg, 0.22, [15, 23, 42]));
+      polys.push(...makeArcPrism(2.0, 1.66 + shackleDrop, -3.32, 0.17, 0.27, 0.16, Math.PI, 0, CLAY_DEEP, 8));
     }
   }
 
-  // 7. Distant admin mini-laptop rises in with REAL 3D synced screen (12.4 -> 14.2s)
+  // 7. Distant admin mini-laptop with REAL 3D synced screen facing K4 camera!
   const ag = easeOutBack(win(t, 12.4, 1.0));
   if (ag > 0.01) {
-    polys.push(...makeBox(-2.8, 0.12 * ag, -4.0, 2.6 * ag, 0.2 * ag, 1.7 * ag, CLAY));
-    polys.push(...makeBox(-2.8, 1.05 * ag, -4.78, 2.6 * ag, 1.75 * ag, 0.14, CLAY));
+    polys.push(...makeBox(-2.8, 0.12 * ag, -4.2, 2.7 * ag, 0.2 * ag, 1.75 * ag, CLAY));
+    polys.push(...makeBox(-2.8, 1.1 * ag, -4.95, 2.7 * ag, 1.8 * ag, 0.14, CLAY));
     if (showUI && ag > 0.65) {
-      polys.push(makeScreenQuad(-2.8, 1.05 * ag, -4.69, 2.38 * ag, 1.5 * ag, 0, TEX.admin));
+      polys.push(makeScreenQuad(-2.8, 1.1 * ag, -5.05, 2.46 * ag, 1.54 * ag, Math.PI, TEX.admin));
     } else {
-      polys.push(...makeBox(-2.8, 1.05 * ag, -4.68, 2.25 * ag, 1.42 * ag, 0.03, ACCENTS.work));
+      polys.push(...makeBox(-2.8, 1.1 * ag, -5.04, 2.3 * ag, 1.45 * ag, 0.03, ACCENTS.work));
     }
   }
 
@@ -741,9 +746,9 @@ function render() {
     for (let i = 0; i <= 28; i++) {
       const u = i / 28;
       const pt = [
-        1.8 + (-2.8 - 1.8) * u,
-        1.8 + Math.sin(u * Math.PI) * 2.4,
-        -3.2 + (-4.0 - (-3.2)) * u,
+        2.0 + (-2.8 - 2.0) * u,
+        1.9 + Math.sin(u * Math.PI) * 2.3,
+        -4.1 + (-4.2 - (-4.1)) * u,
       ];
       arcPts.push(pt);
       const p = project(pt, basis, viewCam.fov);
@@ -757,9 +762,9 @@ function render() {
     for (let k = 0; k < 3; k++) {
       const u = ((curTime * 0.65) + k * 0.33) % 1;
       const pt = [
-        1.8 + (-2.8 - 1.8) * u,
-        1.8 + Math.sin(u * Math.PI) * 2.4,
-        -3.2 + (-4.0 - (-3.2)) * u,
+        2.0 + (-2.8 - 2.0) * u,
+        1.9 + Math.sin(u * Math.PI) * 2.3,
+        -4.1 + (-4.2 - (-4.1)) * u,
       ];
       const p = project(pt, basis, viewCam.fov);
       if (!p) continue;
