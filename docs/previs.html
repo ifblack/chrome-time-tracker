@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>20s 白模一镜到底预演 · Chrome Time Tracker</title>
+  <style>
+    :root {
+      --bg: #eef1f5;
+      --panel: #ffffff;
+      --border: #d8dee8;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0f172a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .title { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14.5px; }
+    .tag { font-size: 11px; font-weight: 600; background: #f1f5f9; color: #475569; padding: 2px 8px; border-radius: 999px; }
+    .hdr-tools { display: flex; align-items: center; gap: 6px; }
+    button {
+      border: 1px solid var(--border); background: #fff; color: var(--text);
+      font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 8px; cursor: pointer;
+    }
+    button:hover { background: #f8fafc; }
+    button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    .stage {
+      position: relative; flex: 1; min-height: 0;
+      background: radial-gradient(circle at 50% 30%, #f8fafc 0%, #e4e9f0 100%);
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .hud-tl {
+      position: absolute; top: 14px; left: 16px;
+      background: rgba(255,255,255,0.82); backdrop-filter: blur(8px);
+      border: 1px solid rgba(216,222,232,0.9); border-radius: 10px;
+      padding: 8px 12px; font-size: 11.5px; font-variant-numeric: tabular-nums;
+      color: #334155; pointer-events: none; line-height: 1.5;
+    }
+    .hud-tl b { color: #0f172a; }
+
+    .caption-bar {
+      position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+      max-width: 78%; text-align: center;
+      background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(10px);
+      color: #f8fafc; padding: 10px 20px; border-radius: 12px;
+      font-size: 14.5px; font-weight: 600; letter-spacing: 0.01em;
+      pointer-events: none; box-shadow: 0 10px 28px rgba(15,23,42,.22);
+    }
+    .caption-sub { font-size: 11.5px; font-weight: 400; color: #cbd5e1; margin-top: 2px; }
+
+    .timeline-dock {
+      background: var(--panel); border-top: 1px solid var(--border);
+      padding: 10px 18px 12px; flex-shrink: 0;
+    }
+    .ctrl-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .time-readout { font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 105px; }
+    input[type=range] { flex: 1; accent-color: #0f172a; cursor: pointer; }
+    .shot-marks {
+      display: grid; grid-template-columns: 4fr 4fr 4.5fr 4fr 3.5fr; gap: 4px;
+    }
+    .shot-chip {
+      font-size: 11px; color: var(--muted); background: #f8fafc; border: 1px solid #e2e8f0;
+      border-radius: 6px; padding: 4px 7px; cursor: pointer; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; text-align: center;
+    }
+    .shot-chip.cur { background: #0f172a; color: #fff; border-color: #0f172a; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">
+      <span>Chrome 时间统计 · 20s 白模一镜到底预演</span>
+      <span class="tag">Graybox Previs · 1920×1080 Ref</span>
+    </div>
+    <div class="hdr-tools">
+      <button id="btn-cam-main" class="active">主镜头（一镜到底）</button>
+      <button id="btn-cam-god">上帝视角（看路径）</button>
+      <button id="btn-path" class="active">路径/视锥</button>
+      <button id="btn-lang">EN</button>
+      <button id="btn-export">导出镜头路径 JSON</button>
+    </div>
+  </header>
+
+  <div class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud-tl" id="hud"></div>
+    <div class="caption-bar">
+      <div id="cap-main"></div>
+      <div class="caption-sub" id="cap-sub"></div>
+    </div>
+  </div>
+
+  <div class="timeline-dock">
+    <div class="ctrl-row">
+      <button id="btn-play" class="active">⏸ 暂停</button>
+      <button id="btn-restart">⟲ 重播</button>
+      <span class="time-readout" id="time-readout">0.00 / 20.00s</span>
+      <input id="scrubber" type="range" min="0" max="20" step="0.02" value="0">
+      <label style="font-size:12px;color:#475569;display:inline-flex;align-items:center;gap:4px">
+        <input id="chk-loop" type="checkbox" checked> 循环
+      </label>
+    </div>
+    <div class="shot-marks" id="shot-marks"></div>
+  </div>
+
+<script>
+// ==================== 1. Pure-JS 3D Vector & Camera Math ====================
+const v3 = (x, y, z) => [x, y, z];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a) => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+
+function catmullRom(p0, p1, p2, p3, t) {
+  const t2 = t * t, t3 = t2 * t;
+  const out = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    out[i] = 0.5 * (
+      (2 * p1[i]) +
+      (-p0[i] + p2[i]) * t +
+      (2 * p0[i] - 5 * p1[i] + 4 * p2[i] - p3[i]) * t2 +
+      (-p0[i] + 3 * p1[i] - 3 * p2[i] + p3[i]) * t3
+    );
+  }
+  return out;
+}
+
+// ==================== 2. 20s One-Take Camera Keyframes ====================
+const DURATION = 20.0;
+
+const KEYFRAMES = [
+  { t: 0.0,  pos: [-11.5, 8.2, 13.5], target: [0.0, 1.3, 0.0],  fov: 44 }, // K0: Establishing high 3/4
+  { t: 4.0,  pos: [-4.8,  3.8,  7.6], target: [-1.2, 1.9, 0.0], fov: 46 }, // K1: Dive toward floating browser tabs
+  { t: 8.0,  pos: [ 0.5,  3.4,  6.2], target: [0.0, 2.2, 0.0],  fov: 48 }, // K2: Face-on 7-category donut rising
+  { t: 12.5, pos: [ 6.8,  3.6,  5.2], target: [2.6, 1.2, -1.5], fov: 46 }, // K3: Arc around timeline blocks
+  { t: 16.5, pos: [ 4.2,  3.3, -6.8], target: [1.5, 1.4, -2.5], fov: 45 }, // K4: Push to padlock + local vault + cloud arc
+  { t: 20.0, pos: [-8.5,  8.8, -11.5], target: [0.4, 1.2, -0.6], fov: 44 }, // K5: Pull-back hero finale
+];
+
+const SHOTS = [
+  { s: 0.0,  e: 4.0,  nameZh: "A 俯冲开场",     nameEn: "A Dive Open",    zh: "每天在 Chrome 上，时间都去哪了？",             en: "Where does your time in Chrome go?" },
+  { s: 4.0,  e: 8.0,  nameZh: "B 七大分类",     nameEn: "B 7 Categories", zh: "同站按标题拆分 · 7 大智能分类",               en: "Title-aware split · 7 smart categories" },
+  { s: 8.0,  e: 12.5, nameZh: "C 时间流水线",   nameEn: "C Timeline",     zh: "按时长 + 按时间顺序双视图，连续停留自动合并", en: "Duration & merged session timeline" },
+  { s: 12.5, e: 16.5, nameZh: "D 密码锁与云端", nameEn: "D Lock & Sync",  zh: "默认纯本地 · 管理员密码锁 · 按需私有云同步",   en: "Local-first · Admin lock · Optional sync" },
+  { s: 16.5, e: 20.0, nameZh: "E 全景收尾",     nameEn: "E Hero Finale",  zh: "Chrome 时间统计 v1.0.0 · 免费开源",           en: "Chrome Time Tracker v1.0.0 · Open Source" },
+];
+
+function sampleCamera(timeSec) {
+  const t = Math.max(0, Math.min(DURATION, timeSec));
+  let idx = 0;
+  for (let i = 0; i < KEYFRAMES.length - 1; i++) {
+    if (t >= KEYFRAMES[i].t && t <= KEYFRAMES[i + 1].t) { idx = i; break; }
+  }
+  const k0 = KEYFRAMES[Math.max(0, idx - 1)];
+  const k1 = KEYFRAMES[idx];
+  const k2 = KEYFRAMES[Math.min(KEYFRAMES.length - 1, idx + 1)];
+  const k3 = KEYFRAMES[Math.min(KEYFRAMES.length - 1, idx + 2)];
+  const u = (t - k1.t) / (k2.t - k1.t || 1);
+  // Subtle smoothstep easing for ultra-fluid one-take camera feel
+  const ue = u * u * (3 - 2 * u);
+  return {
+    pos: catmullRom(k0.pos, k1.pos, k2.pos, k3.pos, ue),
+    target: catmullRom(k0.target, k1.target, k2.target, k3.target, ue),
+    fov: k1.fov + (k2.fov - k1.fov) * ue,
+  };
+}
+
+// ==================== 3. White-Model (Clay/Graybox) Scene Builder ====================
+const CLAY = [242, 245, 249];
+const CLAY_DARK = [214, 222, 232];
+const CLAY_DEEP = [180, 192, 206];
+const ACCENTS = {
+  study: [16, 185, 129],
+  work: [14, 165, 233],
+  game: [244, 63, 94],
+  video: [245, 158, 11],
+  social: [217, 70, 239],
+  system: [99, 102, 241],
+  other: [148, 163, 184],
+};
+
+function makeBox(cx, cy, cz, w, h, d, rgb = CLAY) {
+  const hw = w / 2, hh = h / 2, hd = d / 2;
+  const pts = [
+    [cx - hw, cy - hh, cz - hd], [cx + hw, cy - hh, cz - hd],
+    [cx + hw, cy + hh, cz - hd], [cx - hw, cy + hh, cz - hd],
+    [cx - hw, cy - hh, cz + hd], [cx + hw, cy - hh, cz + hd],
+    [cx + hw, cy + hh, cz + hd], [cx - hw, cy + hh, cz + hd],
+  ];
+  const faces = [
+    [0, 3, 2, 1], [4, 5, 6, 7],
+    [0, 1, 5, 4], [2, 3, 7, 6],
+    [0, 4, 7, 3], [1, 2, 6, 5],
+  ];
+  return faces.map(f => ({ pts: f.map(i => pts[i]), rgb }));
+}
+
+function makeArcPrism(cx, cy, cz, rIn, rOut, depth, a0, a1, rgb, steps = 10) {
+  const tris = [];
+  for (let i = 0; i < steps; i++) {
+    const t0 = a0 + (a1 - a0) * (i / steps);
+    const t1 = a0 + (a1 - a0) * ((i + 1) / steps);
+    const c0 = Math.cos(t0), s0 = Math.sin(t0), c1 = Math.cos(t1), s1 = Math.sin(t1);
+    const zF = cz + depth / 2, zB = cz - depth / 2;
+    const pIn0F = [cx + c0 * rIn, cy + s0 * rIn, zF], pOut0F = [cx + c0 * rOut, cy + s0 * rOut, zF];
+    const pIn1F = [cx + c1 * rIn, cy + s1 * rIn, zF], pOut1F = [cx + c1 * rOut, cy + s1 * rOut, zF];
+    const pIn0B = [cx + c0 * rIn, cy + s0 * rIn, zB], pOut0B = [cx + c0 * rOut, cy + s0 * rOut, zB];
+    const pIn1B = [cx + c1 * rIn, cy + s1 * rIn, zB], pOut1B = [cx + c1 * rOut, cy + s1 * rOut, zB];
+    tris.push({ pts: [pIn0F, pOut0F, pOut1F, pIn1F], rgb });
+    tris.push({ pts: [pIn0B, pIn1B, pOut1B, pOut0B], rgb });
+    tris.push({ pts: [pOut0F, pOut0B, pOut1B, pOut1F], rgb });
+    tris.push({ pts: [pIn0F, pIn1F, pIn1B, pIn0B], rgb });
+  }
+  return tris;
+}
+
+function buildScene(t) {
+  const polys = [];
+
+  // 1. Minimal clay desk plinth
+  polys.push(...makeBox(0, -0.25, -0.5, 16, 0.5, 12, CLAY_DARK));
+
+  // 2. White-model laptop base & lid (center-left)
+  polys.push(...makeBox(-1.6, 0.14, 0.4, 4.6, 0.24, 3.0, CLAY));
+  polys.push(...makeBox(-1.6, 1.55, -1.05, 4.6, 2.7, 0.16, CLAY));
+  polys.push(...makeBox(-1.6, 1.58, -0.94, 4.2, 2.25, 0.04, CLAY_DEEP));
+
+  // 3. Three floating browser tabs (subtle animated lift during Shot B)
+  const lift = Math.max(0, Math.min(1, (t - 2.8) / 1.8));
+  const tabs = [
+    { x: -3.2, y: 1.9 + lift * 0.45, z: 0.7, col: ACCENTS.study }, // Study tab
+    { x: -1.6, y: 2.0 + lift * 0.65, z: 1.1, col: ACCENTS.work },  // Work tab
+    { x:  0.0, y: 1.85 + lift * 0.35, z: 0.7, col: ACCENTS.game }, // Game tab
+  ];
+  for (const tb of tabs) {
+    polys.push(...makeBox(tb.x, tb.y, tb.z, 1.25, 0.85, 0.09, CLAY));
+    polys.push(...makeBox(tb.x, tb.y + 0.32, tb.z + 0.06, 1.05, 0.13, 0.03, tb.col));
+  }
+
+  // 4. Sculpted 7-category floating donut ring (rises smoothly after t=4s)
+  const ringRise = Math.max(0, Math.min(1, (t - 4.0) / 2.2));
+  const ringY = 2.1 + Math.sin(ringRise * Math.PI / 2) * 0.35 + Math.sin(t * 1.1) * 0.06;
+  const segSpecs = [
+    ["study",  0.00, 0.25],
+    ["work",   0.27, 0.48],
+    ["game",   0.50, 0.65],
+    ["video",  0.67, 0.78],
+    ["social", 0.80, 0.88],
+    ["system", 0.90, 0.95],
+    ["other",  0.97, 0.99],
+  ];
+  for (const [k, s0, s1] of segSpecs) {
+    const a0 = -Math.PI / 2 + s0 * Math.PI * 2;
+    const a1 = -Math.PI / 2 + s1 * Math.PI * 2;
+    const rgb = t > 5.0 ? ACCENTS[k] : CLAY;
+    polys.push(...makeArcPrism(0.2, ringY, 0.0, 0.95, 1.48, 0.28, a0, a1, rgb, 7));
+  }
+
+  // 5. Chronological timeline stepped blocks (right side)
+  const tlBlocks = [
+    { x: 2.8, h: 0.7, col: ACCENTS.study },
+    { x: 3.6, h: 1.45, col: ACCENTS.work },
+    { x: 4.4, h: 0.95, col: ACCENTS.game },
+    { x: 5.2, h: 0.55, col: ACCENTS.video },
+    { x: 6.0, h: 1.15, col: ACCENTS.study },
+  ];
+  for (const b of tlBlocks) {
+    const c = t > 8.5 ? b.col : CLAY;
+    polys.push(...makeBox(b.x, b.h / 2, -0.8, 0.58, b.h, 0.85, c));
+  }
+
+  // 6. Local vault cube + padlock (rear right)
+  polys.push(...makeBox(1.8, 0.9, -3.2, 1.8, 1.8, 1.4, CLAY));
+  // Lock body & shackle
+  polys.push(...makeBox(1.8, 1.25, -2.42, 0.72, 0.62, 0.22, t > 12.2 ? [15, 23, 42] : CLAY_DEEP));
+  polys.push(...makeArcPrism(1.8, 1.56, -2.42, 0.17, 0.27, 0.16, Math.PI, 0, CLAY_DEEP, 8));
+
+  // 7. Distant admin mini-laptop (cloud sync destination)
+  polys.push(...makeBox(-2.8, 0.12, -4.0, 2.2, 0.2, 1.5, CLAY));
+  polys.push(...makeBox(-2.8, 0.95, -4.68, 2.2, 1.5, 0.12, CLAY));
+  polys.push(...makeBox(-2.8, 0.95, -4.58, 1.9, 1.2, 0.03, t > 13.5 ? ACCENTS.work : CLAY_DEEP));
+
+  return polys;
+}
+
+// ==================== 4. Canvas Renderer ====================
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+let w = 1280, h = 720, dpr = window.devicePixelRatio || 1;
+let camMode = "main"; // "main" | "god"
+let showPath = true;
+let playing = true;
+let lang = "zh";
+let curTime = 0;
+let lastFrame = performance.now();
+
+// Interactive god-cam orbit angles
+let godYaw = -0.65, godPitch = 0.62, godDist = 24;
+let dragging = false, lastX = 0, lastY = 0;
+cv.addEventListener("pointerdown", e => { if (camMode === "god") { dragging = true; lastX = e.clientX; lastY = e.clientY; } });
+window.addEventListener("pointerup", () => { dragging = false; });
+window.addEventListener("pointermove", e => {
+  if (!dragging || camMode !== "god") return;
+  godYaw -= (e.clientX - lastX) * 0.008;
+  godPitch = Math.max(0.2, Math.min(1.4, godPitch + (e.clientY - lastY) * 0.008));
+  lastX = e.clientX; lastY = e.clientY;
+});
+
+function resize() {
+  const rect = document.getElementById("stage").getBoundingClientRect();
+  w = rect.width; h = rect.height;
+  dpr = window.devicePixelRatio || 1;
+  cv.width = w * dpr; cv.height = h * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+function makeBasis(pos, target) {
+  const forward = norm(sub(target, pos));
+  const right = norm(cross(forward, [0, 1, 0]));
+  const up = cross(right, forward);
+  return { pos, forward, right, up };
+}
+
+function project(pt, basis, fovDeg) {
+  const rel = sub(pt, basis.pos);
+  const cx = dot(rel, basis.right);
+  const cy = dot(rel, basis.up);
+  const cz = dot(rel, basis.forward);
+  if (cz <= 0.15) return null;
+  const f = (h * 0.5) / Math.tan((fovDeg * Math.PI) / 360);
+  return [w * 0.5 + (cx / cz) * f, h * 0.5 - (cy / cz) * f, cz];
+}
+
+const LIGHT = norm([0.45, 0.85, 0.35]);
+
+function render() {
+  ctx.clearRect(0, 0, w, h);
+
+  const mainCam = sampleCamera(curTime);
+  const viewCam = camMode === "main"
+    ? mainCam
+    : {
+        pos: [
+          Math.sin(godYaw) * Math.cos(godPitch) * godDist,
+          Math.sin(godPitch) * godDist + 1.0,
+          Math.cos(godYaw) * Math.cos(godPitch) * godDist,
+        ],
+        target: [0.5, 1.0, -1.0],
+        fov: 44,
+      };
+  const basis = makeBasis(viewCam.pos, viewCam.target);
+
+  // Subtle floor grid
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+  ctx.lineWidth = 1;
+  for (let i = -8; i <= 8; i += 2) {
+    const a = project([i, 0, -6], basis, viewCam.fov);
+    const b = project([i, 0, 5], basis, viewCam.fov);
+    if (a && b) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+  }
+  for (let z = -6; z <= 6; z += 2) {
+    const a = project([-8, 0, z], basis, viewCam.fov);
+    const b = project([8, 0, z], basis, viewCam.fov);
+    if (a && b) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+  }
+
+  // Draw white-model polygons (painter's depth sort)
+  const polys = buildScene(curTime);
+  const drawList = [];
+  for (const poly of polys) {
+    const pr = poly.pts.map(p => project(p, basis, viewCam.fov));
+    if (pr.some(p => p === null)) continue;
+    const avgZ = pr.reduce((s, p) => s + p[2], 0) / pr.length;
+    const e1 = sub(poly.pts[1], poly.pts[0]);
+    const e2 = sub(poly.pts[2], poly.pts[0]);
+    const n = norm(cross(e1, e2));
+    const lit = 0.56 + 0.44 * Math.abs(dot(n, LIGHT));
+    drawList.push({ pr, avgZ, rgb: poly.rgb, lit });
+  }
+  drawList.sort((a, b) => b.avgZ - a.avgZ);
+
+  for (const d of drawList) {
+    const r = Math.min(255, Math.round(d.rgb[0] * d.lit));
+    const g = Math.min(255, Math.round(d.rgb[1] * d.lit));
+    const b = Math.min(255, Math.round(d.rgb[2] * d.lit));
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.14)";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(d.pr[0][0], d.pr[0][1]);
+    for (let i = 1; i < d.pr.length; i++) ctx.lineTo(d.pr[i][0], d.pr[i][1]);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Dotted cloud sync arc between local vault and admin laptop
+  ctx.save();
+  ctx.strokeStyle = "rgba(14, 165, 233, 0.78)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 6]);
+  ctx.lineDashOffset = -curTime * 18;
+  ctx.beginPath();
+  let started = false;
+  for (let i = 0; i <= 24; i++) {
+    const u = i / 24;
+    const pt = [
+      1.8 + (-2.8 - 1.8) * u,
+      1.8 + Math.sin(u * Math.PI) * 2.4,
+      -3.2 + (-4.0 - (-3.2)) * u,
+    ];
+    const p = project(pt, basis, viewCam.fov);
+    if (!p) continue;
+    if (!started) { ctx.moveTo(p[0], p[1]); started = true; }
+    else ctx.lineTo(p[0], p[1]);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  // Camera path & frustum (always visible in God View when enabled)
+  if (showPath && camMode === "god") {
+    ctx.strokeStyle = "#f43f5e";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    let ok = false;
+    for (let t = 0; t <= DURATION; t += 0.25) {
+      const sp = sampleCamera(t);
+      const p = project(sp.pos, basis, viewCam.fov);
+      if (!p) continue;
+      if (!ok) { ctx.moveTo(p[0], p[1]); ok = true; }
+      else ctx.lineTo(p[0], p[1]);
+    }
+    ctx.stroke();
+
+    // Keyframe waypoints K0..K5
+    KEYFRAMES.forEach((kf, i) => {
+      const p = project(kf.pos, basis, viewCam.fov);
+      if (!p) return;
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 11px sans-serif";
+      ctx.fillText(`K${i} (${kf.t}s)`, p[0] + 8, p[1] + 4);
+    });
+
+    // Moving camera marker & sight line
+    const cp = project(mainCam.pos, basis, viewCam.fov);
+    const tp = project(mainCam.target, basis, viewCam.fov);
+    if (cp && tp) {
+      ctx.strokeStyle = "rgba(16, 185, 129, 0.8)";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(cp[0], cp[1]); ctx.lineTo(tp[0], tp[1]); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#f43f5e";
+      ctx.beginPath(); ctx.arc(cp[0], cp[1], 7, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+    }
+  }
+
+  // Update HUD & captions
+  const shot = SHOTS.find(s => curTime >= s.s && curTime <= s.e) || SHOTS[SHOTS.length - 1];
+  document.getElementById("time-readout").textContent = `${curTime.toFixed(2)} / ${DURATION.toFixed(2)}s`;
+  document.getElementById("scrubber").value = String(curTime);
+  document.getElementById("cap-main").textContent = lang === "zh" ? shot.zh : shot.en;
+  document.getElementById("cap-sub").textContent = lang === "zh" ? shot.en : shot.zh;
+  document.getElementById("hud").innerHTML =
+    `<b>${lang === "zh" ? shot.nameZh : shot.nameEn}</b> · ${camMode === "main" ? "主镜头" : "上帝视角（拖拽旋转）"}<br>` +
+    `POS: [${mainCam.pos.map(x => x.toFixed(1)).join(", ")}] · FOV: ${mainCam.fov.toFixed(0)}°`;
+
+  document.querySelectorAll(".shot-chip").forEach((el, i) => {
+    el.classList.toggle("cur", SHOTS[i] === shot);
+  });
+}
+
+// Build shot buttons
+const marks = document.getElementById("shot-marks");
+SHOTS.forEach(s => {
+  const b = document.createElement("button");
+  b.className = "shot-chip";
+  b.textContent = `${s.s.toFixed(0)}s ${s.nameZh}`;
+  b.addEventListener("click", () => { curTime = s.s + 0.01; render(); });
+  marks.appendChild(b);
+});
+
+// Controls
+document.getElementById("btn-play").addEventListener("click", (e) => {
+  playing = !playing;
+  e.target.textContent = playing ? "⏸ 暂停" : "▶ 播放";
+  e.target.classList.toggle("active", playing);
+});
+document.getElementById("btn-restart").addEventListener("click", () => { curTime = 0; playing = true; render(); });
+document.getElementById("scrubber").addEventListener("input", (e) => { curTime = Number(e.target.value); render(); });
+document.getElementById("btn-cam-main").addEventListener("click", () => {
+  camMode = "main";
+  document.getElementById("btn-cam-main").classList.add("active");
+  document.getElementById("btn-cam-god").classList.remove("active");
+});
+document.getElementById("btn-cam-god").addEventListener("click", () => {
+  camMode = "god";
+  document.getElementById("btn-cam-god").classList.add("active");
+  document.getElementById("btn-cam-main").classList.remove("active");
+});
+document.getElementById("btn-path").addEventListener("click", (e) => {
+  showPath = !showPath;
+  e.target.classList.toggle("active", showPath);
+});
+document.getElementById("btn-lang").addEventListener("click", (e) => {
+  lang = lang === "zh" ? "en" : "zh";
+  e.target.textContent = lang === "zh" ? "EN" : "中文";
+  render();
+});
+document.getElementById("btn-export").addEventListener("click", () => {
+  const payload = {
+    duration_seconds: DURATION,
+    take: "single_continuous_one_take",
+    fps_ref: 30,
+    resolution_ref: [1920, 1080],
+    keyframes: KEYFRAMES,
+    shots: SHOTS,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "chrome-time-20s-camera-path.json";
+  a.click();
+});
+
+function tick(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  if (playing) {
+    curTime += dt;
+    if (curTime > DURATION) {
+      if (document.getElementById("chk-loop").checked) curTime = 0;
+      else { curTime = DURATION; playing = false; }
+    }
+  }
+  render();
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
