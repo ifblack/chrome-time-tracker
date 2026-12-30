@@ -54,6 +54,45 @@
     }
     .hud-tl b { color: #0f172a; }
 
+    /* Projected Storyboard UI Card Overlay */
+    .ui-card {
+      position: absolute; top: 50%; right: 5%; transform: translateY(-52%);
+      width: 320px; max-width: 42vw;
+      background: rgba(255,255,255,0.92); backdrop-filter: blur(14px);
+      border: 1px solid rgba(226,232,240,0.95); border-radius: 16px;
+      padding: 16px; box-shadow: 0 20px 50px rgba(15,23,42,.14);
+      pointer-events: none; transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .ui-card.hidden { opacity: 0; transform: translateY(-48%) scale(0.97); }
+    .uc-kicker {
+      display: inline-block; font-size: 10.5px; font-weight: 700;
+      padding: 2px 8px; border-radius: 999px; margin-bottom: 8px;
+      letter-spacing: 0.02em;
+    }
+    .uc-kicker.pain { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }
+    .uc-kicker.sol  { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+    .uc-kicker.flow { background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd; }
+    .uc-kicker.safe { background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; }
+    .uc-kicker.cta  { background: #0f172a; color: #fff; }
+    .uc-title { font-size: 14.5px; font-weight: 700; margin-bottom: 10px; color: #0f172a; }
+    .uc-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+      padding: 8px 10px; font-size: 12px; margin-bottom: 7px;
+    }
+    .uc-row:last-child { margin-bottom: 0; }
+    .uc-tag { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+    .uc-tag.study { background: #ecfdf5; color: #047857; }
+    .uc-tag.work  { background: #f0f9ff; color: #0369a1; }
+    .uc-tag.game  { background: #fff1f2; color: #be123c; }
+    .uc-tag.video { background: #fffbeb; color: #b45309; }
+    .uc-tag.social { background: #fdf4ff; color: #a21caf; }
+    .uc-tag.sys   { background: #eef2ff; color: #4338ca; }
+    .uc-tag.unk   { background: #f1f5f9; color: #475569; }
+    .uc-note { font-size: 11.5px; color: #64748b; line-height: 1.45; margin-top: 8px; }
+    .uc-big { font-size: 22px; font-weight: 800; color: #be123c; letter-spacing: -0.02em; }
+    @media (max-width: 780px) { .ui-card { display: none; } }
+
     .caption-bar {
       position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
       max-width: 78%; text-align: center;
@@ -92,6 +131,7 @@
       <button id="btn-cam-main" class="active">主镜头（一镜到底）</button>
       <button id="btn-cam-god">上帝视角（看路径）</button>
       <button id="btn-path" class="active">路径/视锥</button>
+      <button id="btn-ui" class="active">界面叠加</button>
       <button id="btn-lang">EN</button>
       <button id="btn-export">导出镜头路径 JSON</button>
     </div>
@@ -100,6 +140,7 @@
   <div class="stage" id="stage">
     <canvas id="cv"></canvas>
     <div class="hud-tl" id="hud"></div>
+    <div class="ui-card" id="ui-card"></div>
     <div class="caption-bar">
       <div id="cap-main"></div>
       <div class="caption-sub" id="cap-sub"></div>
@@ -159,11 +200,82 @@ const KEYFRAMES = [
 ];
 
 const SHOTS = [
-  { s: 0.0,  e: 4.0,  nameZh: "A 俯冲开场",     nameEn: "A Dive Open",    zh: "每天在 Chrome 上，时间都去哪了？",             en: "Where does your time in Chrome go?" },
-  { s: 4.0,  e: 8.0,  nameZh: "B 七大分类",     nameEn: "B 7 Categories", zh: "同站按标题拆分 · 7 大智能分类",               en: "Title-aware split · 7 smart categories" },
-  { s: 8.0,  e: 12.5, nameZh: "C 时间流水线",   nameEn: "C Timeline",     zh: "按时长 + 按时间顺序双视图，连续停留自动合并", en: "Duration & merged session timeline" },
-  { s: 12.5, e: 16.5, nameZh: "D 密码锁与云端", nameEn: "D Lock & Sync",  zh: "默认纯本地 · 管理员密码锁 · 按需私有云同步",   en: "Local-first · Admin lock · Optional sync" },
-  { s: 16.5, e: 20.0, nameZh: "E 全景收尾",     nameEn: "E Hero Finale",  zh: "Chrome 时间统计 v1.0.0 · 免费开源",           en: "Chrome Time Tracker v1.0.0 · Open Source" },
+  { s: 0.0,  e: 4.0,  nameZh: "A 痛点场景",     nameEn: "A Pain Point",   zh: "痛点：同样打开 B站 / YouTube，传统统计根本分不清是学习还是打游戏", en: "Pain point: standard trackers can't split lectures from games on YouTube/Bilibili" },
+  { s: 4.0,  e: 8.5,  nameZh: "B 同站智能拆分", nameEn: "B Smart Split",  zh: "按中英文标题智能拆分：课程归学习，实况归游戏，开发归工作（7 大类）", en: "Title-aware split: lectures → Study, streams → Games, dev → Work (7 categories)" },
+  { s: 8.5,  e: 13.0, nameZh: "C 场景与时间线", nameEn: "C Timeline",     zh: "几点到几点看了什么一目了然；未分类网页点一下就自动重算历史", en: "See exact session timelines; one-click classify updates all history" },
+  { s: 13.0, e: 16.8, nameZh: "D 密码锁与远程", nameEn: "D Lock & Sync",  zh: "默认纯本地不上传；管理员密码防误关，按需同步到家长端远程查看", en: "Local-first by default; admin password lock & optional remote sync" },
+  { s: 16.8, e: 20.0, nameZh: "E 开源收尾",     nameEn: "E Finale CTA",   zh: "Chrome 时间统计 v1.0.0 · 免费开源 · 拖进 Chrome 即用", en: "Chrome Time Tracker v1.0.0 · Free & Open Source · Drag into Chrome" },
+];
+
+const UI_CARDS = [
+  {
+    zh: `<span class="uc-kicker pain">用户痛点 · 传统统计</span>
+      <div class="uc-title">只知道用了 Chrome，不知道在干嘛</div>
+      <div class="uc-row"><span>Google Chrome</span><span class="uc-big">3h 20m</span></div>
+      <div class="uc-row"><span>youtube.com / bilibili.com</span><span class="uc-tag unk">无法区分</span></div>
+      <div class="uc-note">孩子说「我在上网课」，家长看到的却只有一行 <b>Chrome 3小时20分钟</b>。</div>`,
+    en: `<span class="uc-kicker pain">PAIN POINT · OLD WAY</span>
+      <div class="uc-title">Counts Chrome, misses the content</div>
+      <div class="uc-row"><span>Google Chrome</span><span class="uc-big">3h 20m</span></div>
+      <div class="uc-row"><span>youtube.com / bilibili.com</span><span class="uc-tag unk">Mixed</span></div>
+      <div class="uc-note">Kids say "I'm studying," while screen time only shows one giant Chrome bar.</div>`,
+  },
+  {
+    zh: `<span class="uc-kicker sol">解决方案 · 真实插件界面</span>
+      <div class="uc-title">同站按标题拆进 7 大分类</div>
+      <div class="uc-row"><span>细胞呼吸课程 · B站</span><span class="uc-tag study">学习 1h15m</span></div>
+      <div class="uc-row"><span>Previs Studio · localhost</span><span class="uc-tag work">工作 37m</span></div>
+      <div class="uc-row"><span>原神深渊实况 · B站</span><span class="uc-tag game">游戏 48m</span></div>
+      <div class="uc-row"><span>小红书 / X</span><span class="uc-tag social">社交 24m</span></div>
+      <div class="uc-note">同时区分 <b>学习 / 工作 / 游戏 / 视频 / 社交 / 系统工具 / 其他</b>。</div>`,
+    en: `<span class="uc-kicker sol">SOLUTION · REAL POPUP UI</span>
+      <div class="uc-title">Splits same-site tabs into 7 categories</div>
+      <div class="uc-row"><span>Cell Biology Lecture</span><span class="uc-tag study">Study 1h15m</span></div>
+      <div class="uc-row"><span>Previs Studio · localhost</span><span class="uc-tag work">Work 37m</span></div>
+      <div class="uc-row"><span>Genshin Walkthrough</span><span class="uc-tag game">Games 48m</span></div>
+      <div class="uc-row"><span>Reddit / X</span><span class="uc-tag social">Social 24m</span></div>
+      <div class="uc-note">Separates <b>Study, Work, Games, Video, Social, System, Other</b>.</div>`,
+  },
+  {
+    zh: `<span class="uc-kicker flow">使用场景 · 每日复盘</span>
+      <div class="uc-title">时间顺序流水 + 一键手动归类</div>
+      <div class="uc-row"><span>09:00–10:15 生物课程</span><span class="uc-tag study">学习</span></div>
+      <div class="uc-row"><span>10:15–11:03 原神实况</span><span class="uc-tag game">游戏</span></div>
+      <div class="uc-row"><span>11:03–11:40 localhost:5173</span><span class="uc-tag work">工作</span></div>
+      <div class="uc-note">遇到待分类网站，点一下分类按钮立即写入规则并重算历史。</div>`,
+    en: `<span class="uc-kicker flow">USE CASE · DAILY REVIEW</span>
+      <div class="uc-title">Merged timeline + one-click reclassify</div>
+      <div class="uc-row"><span>09:00–10:15 Biology</span><span class="uc-tag study">Study</span></div>
+      <div class="uc-row"><span>10:15–11:03 Genshin</span><span class="uc-tag game">Games</span></div>
+      <div class="uc-row"><span>11:03–11:40 localhost:5173</span><span class="uc-tag work">Work</span></div>
+      <div class="uc-note">Click once to assign any unknown site and recalculate all history.</div>`,
+  },
+  {
+    zh: `<span class="uc-kicker safe">隐私 & 家长远程场景</span>
+      <div class="uc-title">默认纯本地 · 密码锁 · 可选同步</div>
+      <div class="uc-row"><span>🔒 管理员密码锁</span><span class="uc-tag sys">PBKDF2</span></div>
+      <div class="uc-row"><span>💾 默认存储</span><span class="uc-tag study">纯本地离线</span></div>
+      <div class="uc-row"><span>☁️ 可选私有云</span><span class="uc-tag work">admin_server.py</span></div>
+      <div class="uc-note">不读网页正文，不强制上云；家长可按需开启同步远程查看多台设备。</div>`,
+    en: `<span class="uc-kicker safe">PRIVACY & PARENT REMOTE</span>
+      <div class="uc-title">Local-first · Password lock · Sync</div>
+      <div class="uc-row"><span>🔒 Admin Lock</span><span class="uc-tag sys">PBKDF2</span></div>
+      <div class="uc-row"><span>💾 Default Storage</span><span class="uc-tag study">Local Only</span></div>
+      <div class="uc-row"><span>☁️ Optional Cloud</span><span class="uc-tag work">admin_server.py</span></div>
+      <div class="uc-note">Never reads page content; optionally sync daily summaries to your own server.</div>`,
+  },
+  {
+    zh: `<span class="uc-kicker cta">免费开源 · $0</span>
+      <div class="uc-title">Chrome 时间统计 v1.0.0</div>
+      <div class="uc-row"><span>无需 Python / 无需付费</span><span class="uc-tag study">即装即用</span></div>
+      <div class="uc-row"><span>中英文切换 · JSON/CSV 导出</span><span class="uc-tag work">全平台</span></div>
+      <div class="uc-note">GitHub 搜索 <b>ifblack/chrome-time-tracker</b> 下载解压拖入 Chrome。</div>`,
+    en: `<span class="uc-kicker cta">FREE & OPEN SOURCE</span>
+      <div class="uc-title">Chrome Time Tracker v1.0.0</div>
+      <div class="uc-row"><span>Zero Python / $0 Forever</span><span class="uc-tag study">Standalone</span></div>
+      <div class="uc-row"><span>EN/中文 · JSON/CSV Export</span><span class="uc-tag work">Cross-OS</span></div>
+      <div class="uc-note">Download from <b>ifblack/chrome-time-tracker</b> and drag into Chrome.</div>`,
+  },
 ];
 
 function sampleCamera(timeSec) {
@@ -310,8 +422,11 @@ const ctx = cv.getContext("2d");
 let w = 1280, h = 720, dpr = window.devicePixelRatio || 1;
 let camMode = "main"; // "main" | "god"
 let showPath = true;
+let showUI = true;
 let playing = true;
 let lang = "zh";
+let lastShotIdx = -1;
+let lastUiLang = "";
 let curTime = 0;
 let lastFrame = performance.now();
 
@@ -481,8 +596,20 @@ function render() {
     }
   }
 
-  // Update HUD & captions
-  const shot = SHOTS.find(s => curTime >= s.s && curTime <= s.e) || SHOTS[SHOTS.length - 1];
+  // Update HUD, UI overlay card & captions
+  const shotIdx = Math.max(0, SHOTS.findIndex(s => curTime >= s.s && curTime <= s.e));
+  const shot = SHOTS[shotIdx] || SHOTS[SHOTS.length - 1];
+  const card = document.getElementById("ui-card");
+  if (showUI && camMode === "main") {
+    card.classList.remove("hidden");
+    if (lastShotIdx !== shotIdx || lastUiLang !== lang) {
+      card.innerHTML = UI_CARDS[shotIdx][lang];
+      lastShotIdx = shotIdx;
+      lastUiLang = lang;
+    }
+  } else {
+    card.classList.add("hidden");
+  }
   document.getElementById("time-readout").textContent = `${curTime.toFixed(2)} / ${DURATION.toFixed(2)}s`;
   document.getElementById("scrubber").value = String(curTime);
   document.getElementById("cap-main").textContent = lang === "zh" ? shot.zh : shot.en;
@@ -527,6 +654,11 @@ document.getElementById("btn-cam-god").addEventListener("click", () => {
 document.getElementById("btn-path").addEventListener("click", (e) => {
   showPath = !showPath;
   e.target.classList.toggle("active", showPath);
+});
+document.getElementById("btn-ui").addEventListener("click", (e) => {
+  showUI = !showUI;
+  e.target.classList.toggle("active", showUI);
+  render();
 });
 document.getElementById("btn-lang").addEventListener("click", (e) => {
   lang = lang === "zh" ? "en" : "zh";
