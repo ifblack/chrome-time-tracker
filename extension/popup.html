@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Chrome 时间统计</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img class="brand-icon" src="icons/icon32.png" alt="Chrome 时间统计" width="28" height="28">
+        <div>
+          <h1 class="brand-title">Chrome 时间统计</h1>
+          <div class="brand-sub" id="date-range">加载中…</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="lang-btn" id="lang-toggle" type="button" title="Switch language">EN</button>
+        <a class="report-btn" id="open-report" href="dashboard.html" target="_blank" rel="noopener" title="打开完整报表">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+            <polyline points="15 3 21 3 21 9"/>
+            <line x1="10" y1="14" x2="21" y2="3"/>
+          </svg>
+          <span id="open-report-text">完整报表</span>
+        </a>
+      </div>
+    </header>
+
+    <div class="segmented" role="tablist" aria-label="时间范围">
+      <button class="seg-btn active" data-days="1" type="button">今天</button>
+      <button class="seg-btn" data-days="7" type="button">近 7 天</button>
+      <button class="seg-btn" data-days="30" type="button">近 30 天</button>
+    </div>
+
+    <div id="content">
+      <section class="card summary-card">
+        <div class="donut-wrap">
+          <svg id="donut" viewBox="0 0 120 120" width="116" height="116" aria-label="时间占比图">
+            <circle cx="60" cy="60" r="46" fill="none" stroke="#F1F5F9" stroke-width="14"/>
+            <g id="donut-segments"></g>
+          </svg>
+          <div class="donut-center">
+            <div class="donut-label">总计</div>
+            <div class="donut-total" id="total-time">-</div>
+          </div>
+        </div>
+
+        <div class="cat-list">
+          <div class="cat-item" data-cat="study">
+            <div class="cat-top">
+              <span class="cat-name"><i class="dot dot-study"></i>学习</span>
+              <span class="cat-val" id="t-study">-</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill bar-study" id="b-study"></div></div>
+            <div class="cat-pct" id="p-study">0%</div>
+          </div>
+
+          <div class="cat-item" data-cat="work">
+            <div class="cat-top">
+              <span class="cat-name"><i class="dot dot-work"></i>工作</span>
+              <span class="cat-val" id="t-work">-</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill bar-work" id="b-work"></div></div>
+            <div class="cat-pct" id="p-work">0%</div>
+          </div>
+
+          <div class="cat-item" data-cat="game">
+            <div class="cat-top">
+              <span class="cat-name"><i class="dot dot-game"></i>游戏</span>
+              <span class="cat-val" id="t-game">-</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill bar-game" id="b-game"></div></div>
+            <div class="cat-pct" id="p-game">0%</div>
+          </div>
+
+          <div class="cat-item" data-cat="video">
+            <div class="cat-top">
+              <span class="cat-name"><i class="dot dot-video"></i>视频</span>
+              <span class="cat-val" id="t-video">-</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill bar-video" id="b-video"></div></div>
+            <div class="cat-pct" id="p-video">0%</div>
+          </div>
+
+          <div class="cat-item" data-cat="social">
+            <div class="cat-top">
+              <span class="cat-name"><i class="dot dot-social"></i>社交</span>
+              <span class="cat-val" id="t-social">-</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill bar-social" id="b-social"></div></div>
+            <div class="cat-pct" id="p-social">0%</div>
+          </div>
+
+          <div class="cat-item" data-cat="system">
+            <div class="cat-top">
+              <span class="cat-name"><i class="dot dot-system"></i>系统工具</span>
+              <span class="cat-val" id="t-system">-</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill bar-system" id="b-system"></div></div>
+            <div class="cat-pct" id="p-system">0%</div>
+          </div>
+
+          <div class="cat-item" data-cat="other">
+            <div class="cat-top">
+              <span class="cat-name"><i class="dot dot-other"></i>其他</span>
+              <span class="cat-val" id="t-other">-</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill bar-other" id="b-other"></div></div>
+            <div class="cat-pct" id="p-other">0%</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card list-card">
+        <div class="list-header">
+          <h2 class="section-title">网页使用明细</h2>
+          <div class="sort-toggle" role="group" aria-label="排列方式">
+            <button class="sort-btn active" data-sort="duration" type="button">按时长</button>
+            <button class="sort-btn" data-sort="time" type="button">按时间</button>
+          </div>
+        </div>
+        <div class="filter-row">
+          <div class="filter-pills" role="group" aria-label="分类筛选">
+            <button class="pill active" data-filter="all" type="button">全部</button>
+            <button class="pill" data-filter="study" type="button">学习</button>
+            <button class="pill" data-filter="work" type="button">工作</button>
+            <button class="pill" data-filter="game" type="button">游戏</button>
+            <button class="pill" data-filter="video" type="button">视频</button>
+            <button class="pill" data-filter="social" type="button">社交</button>
+            <button class="pill" data-filter="system" type="button">系统</button>
+            <button class="pill" data-filter="other" type="button">其他</button>
+          </div>
+        </div>
+        <div id="pages" class="pages-list"></div>
+      </section>
+    </div>
+
+    <div id="error-box" class="card error-card" hidden>
+      <div class="error-icon">!</div>
+      <div class="error-title">未连接到本机统计服务</div>
+      <div class="error-desc">请先启动本机 <code>agent.py</code>（端口 8766），然后点击重试。</div>
+      <button id="retry-btn" class="retry-btn" type="button">重新连接</button>
+    </div>
+
+    <footer class="footer">
+      <span class="status"><i class="status-dot" id="status-dot"></i><span id="status-text">正在同步…</span></span>
+      <span class="hint">每 5 秒自动记录活跃标签页</span>
+    </footer>
+  </div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

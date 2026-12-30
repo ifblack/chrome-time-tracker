@@ -1,0 +1,15 @@
+# Personal tracking data & configs (NEVER commit these)
+data/
+admin_data/
+*.log
+config.json
+chrome-time-legacy-import.json
+
+# OS / Python junk
+.DS_Store
+__pycache__/
+*.pyc
+*.pyo
+
+# Keep release zips optional in repo (recommended to attach to GitHub Releases)
+dist/*.pkg

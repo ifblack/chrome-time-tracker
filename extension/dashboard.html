@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chrome 时间统计 · 完整报表</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <img src="icons/icon48.png" width="36" height="36" alt="Chrome 时间统计" class="brand-img">
+        <div>
+          <h1>Chrome 时间统计报表 <span class="hdr-pill running" id="hdr-status">纯本地模式</span></h1>
+          <p id="date-heading">加载中…</p>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="quick-group" id="quick-group">
+          <button type="button" class="quick-btn active" data-range="1">今天</button>
+          <button type="button" class="quick-btn" data-range="yesterday">昨天</button>
+          <button type="button" class="quick-btn" data-range="7">近 7 天</button>
+          <button type="button" class="quick-btn" data-range="30">近 30 天</button>
+        </div>
+        <div class="date-form">
+          <input type="date" id="in-start">
+          <span>至</span>
+          <input type="date" id="in-end">
+          <button type="button" id="btn-apply-date">查看</button>
+        </div>
+        <button type="button" class="lang-btn" id="lang-toggle" title="Switch language">EN</button>
+        <button type="button" class="admin-btn" id="open-admin">🔒 管理设置</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid" id="kpi-grid"></section>
+
+    <section class="analytics-grid" id="analytics-grid">
+      <div class="card">
+        <div class="card-title">分类时间占比</div>
+        <div class="donut-row">
+          <div class="donut-wrap">
+            <svg viewBox="0 0 140 140" width="140" height="140">
+              <circle cx="70" cy="70" r="52" fill="none" stroke="#F1F5F9" stroke-width="16"/>
+              <g id="donut-arcs"></g>
+            </svg>
+            <div class="donut-center">
+              <span>总计</span>
+              <b id="donut-total">0秒</b>
+            </div>
+          </div>
+          <div class="legend" id="donut-legend"></div>
+        </div>
+      </div>
+      <div class="card" id="trend-card" hidden>
+        <div class="card-title">每日时长分布</div>
+        <div class="chart-bars" id="trend-bars"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">网页使用明细</h2>
+          <div class="card-sub" id="detail-sub">按累计使用时长从高到低排序，点击左侧分类可手动归类</div>
+        </div>
+        <div class="tools">
+          <div class="view-toggle">
+            <button type="button" class="v-btn active" data-view="duration">按时长</button>
+            <button type="button" class="v-btn" data-view="time">按时间顺序</button>
+          </div>
+          <button type="button" class="order-btn" id="tl-order" hidden>↓ 最新在前</button>
+          <div class="pills">
+            <button type="button" class="pill active" data-f="all">全部</button>
+            <button type="button" class="pill" data-f="study">学习</button>
+            <button type="button" class="pill" data-f="work">工作</button>
+            <button type="button" class="pill" data-f="game">游戏</button>
+            <button type="button" class="pill" data-f="video">视频</button>
+            <button type="button" class="pill" data-f="social">社交</button>
+            <button type="button" class="pill" data-f="system">系统工具</button>
+            <button type="button" class="pill" data-f="other">其他</button>
+          </div>
+          <input id="q" class="search" type="search" placeholder="搜索网页标题或域名…">
+        </div>
+      </div>
+      <div class="table-wrap" id="wrap-duration">
+        <table>
+          <thead><tr><th style="width:112px">分类</th><th>网页</th><th class="num" style="width:140px">使用时长</th></tr></thead>
+          <tbody id="rows-duration"></tbody>
+        </table>
+      </div>
+      <div class="table-wrap" id="wrap-time" hidden>
+        <table>
+          <thead><tr><th style="width:146px">时间段</th><th style="width:96px">分类</th><th>网页</th><th class="num" style="width:105px">持续时长</th></tr></thead>
+          <tbody id="rows-time"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="daily-card" hidden>
+      <div class="card-head"><h2 class="card-title">每日明细</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>日期</th><th class="num">学习</th><th class="num">工作</th><th class="num">游戏</th><th class="num">视频</th><th class="num">社交</th><th class="num">系统工具</th><th class="num">其他</th><th class="num">合计</th></tr></thead>
+          <tbody id="rows-daily"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="unknown-card" hidden>
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">待分类网页（点一下即可手动归类）</h2>
+          <div class="card-sub">以下页面未命中明确规则，点击右侧分类按钮后自动加入规则并重算历史记录。</div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table><tbody id="rows-unknown"></tbody></table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Admin Settings Modal -->
+  <div id="admin-backdrop" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <h3 id="modal-title">管理设置</h3>
+        <button type="button" class="modal-close" id="close-admin" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="admin-auth" hidden>
+          <div class="info-box" id="auth-hint"></div>
+          <div class="field">
+            <label for="auth-pwd">管理员密码</label>
+            <input type="password" id="auth-pwd" placeholder="请输入管理员密码（至少 4 位）">
+          </div>
+          <div class="field" id="auth-pwd2-wrap" hidden>
+            <label for="auth-pwd2">确认管理员密码</label>
+            <input type="password" id="auth-pwd2" placeholder="再次输入密码">
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn-primary" id="auth-submit">解锁</button>
+          </div>
+        </div>
+
+        <div id="admin-panel" hidden>
+          <div class="m-tabs">
+            <button type="button" class="m-tab active" data-tab="ctrl">状态与控制</button>
+            <button type="button" class="m-tab" data-tab="sync">云端同步</button>
+            <button type="button" class="m-tab" data-tab="rules">分类规则</button>
+            <button type="button" class="m-tab" data-tab="data">数据管理</button>
+          </div>
+
+          <div class="tab-pane" id="pane-ctrl">
+            <div class="info-box">
+              当前统计状态：<b id="ctrl-state">-</b><br>
+              默认纯本地存储，不上传任何数据；只有输入管理员密码解锁后，才能暂停统计、改规则、删数据或激活云端同步。
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn-primary" id="btn-toggle-pause">暂停统计</button>
+              <button type="button" class="btn-soft" id="btn-logout">锁定退出</button>
+            </div>
+            <hr class="divider">
+            <div class="field-row">
+              <div class="field"><label>原密码</label><input type="password" id="pw-old"></div>
+              <div class="field"><label>新密码（至少 4 位）</label><input type="password" id="pw-new"></div>
+            </div>
+            <button type="button" class="btn-soft" id="btn-change-pw">修改管理员密码</button>
+          </div>
+
+          <div class="tab-pane" id="pane-sync" hidden>
+            <div class="info-box" id="sync-status-box">当前为纯本地模式，尚未开启云端同步。</div>
+            <label class="chk-row"><input type="checkbox" id="sync-enabled"> 激活云端同步（定时上传每日汇总到管理员服务器）</label>
+            <div class="field">
+              <label>同步接收地址（POST JSON，如自建 admin_server.py）</label>
+              <input type="url" id="sync-url" placeholder="https://你的服务器/api/sync">
+            </div>
+            <div class="field-row">
+              <div class="field"><label>设备 ID（英文/数字）</label><input type="text" id="sync-dev-id" placeholder="eric-mac"></div>
+              <div class="field"><label>设备名称（显示给管理员）</label><input type="text" id="sync-dev-name" placeholder="Eric 的 Mac"></div>
+            </div>
+            <div class="field">
+              <label>访问 Token（Bearer，可留空）</label>
+              <input type="text" id="sync-token" placeholder="与管理员服务器一致的密钥">
+            </div>
+            <div class="field-row">
+              <div class="field"><label>定时同步间隔（分钟）</label><input type="number" id="sync-interval" min="5" max="1440" value="15"></div>
+              <div class="field"><label>每日固定同步时间</label><input type="time" id="sync-daily-time" value="23:55"></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn-primary" id="btn-save-sync">保存同步设置</button>
+              <button type="button" class="btn-soft" id="btn-sync-now">立即同步一次</button>
+            </div>
+          </div>
+
+          <div class="tab-pane" id="pane-rules" hidden>
+            <div class="info-box">每行填写一个域名或关键词，保存后立即生效并自动重算历史记录。</div>
+            <div class="field-row">
+              <div class="field"><label>学习域名</label><textarea id="r-study-domains"></textarea></div>
+              <div class="field"><label>工作域名</label><textarea id="r-work-domains"></textarea></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label>学习标题关键词</label><textarea id="r-study-kw"></textarea></div>
+              <div class="field"><label>工作标题关键词</label><textarea id="r-work-kw"></textarea></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label>游戏域名</label><textarea id="r-game-domains"></textarea></div>
+              <div class="field"><label>游戏标题关键词</label><textarea id="r-game-kw"></textarea></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label>视频域名</label><textarea id="r-video-domains"></textarea></div>
+              <div class="field"><label>视频标题关键词</label><textarea id="r-video-kw"></textarea></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label>社交域名</label><textarea id="r-social-domains"></textarea></div>
+              <div class="field"><label>社交标题关键词</label><textarea id="r-social-kw"></textarea></div>
+            </div>
+            <div class="field">
+              <label>系统工具域名</label>
+              <textarea id="r-system-domains"></textarea>
+            </div>
+            <button type="button" class="btn-primary" id="btn-save-rules">保存并重算历史</button>
+          </div>
+
+          <div class="tab-pane" id="pane-data" hidden>
+            <div class="field">
+              <label id="lbl-backup">数据备份与导出</label>
+              <div class="btn-row">
+                <button type="button" class="btn-soft" id="btn-export-json">导出 JSON 备份</button>
+                <button type="button" class="btn-soft" id="btn-export-csv">导出当前 CSV 报表</button>
+                <button type="button" class="btn-soft" id="btn-import-json">导入 JSON 备份</button>
+                <input type="file" id="in-import-file" accept=".json,application/json" multiple hidden>
+              </div>
+            </div>
+            <hr class="divider">
+            <div class="field">
+              <label id="lbl-del-day">删除指定日期的记录</label>
+              <div class="btn-row">
+                <input type="date" id="del-day" style="width:auto">
+                <button type="button" class="btn-danger" id="btn-del-day">删除该日记录</button>
+              </div>
+            </div>
+            <hr class="divider">
+            <div class="info-box" id="lbl-del-all-hint">清空全部本地历史数据后无法恢复，建议先导出备份或开启云端同步。</div>
+            <button type="button" class="btn-danger" id="btn-del-all">清空全部历史数据</button>
+          </div>
+        </div>
+
+        <div id="admin-msg" class="msg" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="dashboard.js"></script>
+</body>
+</html>
