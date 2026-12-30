@@ -54,16 +54,19 @@
     }
     .hud-tl b { color: #0f172a; }
 
-    /* Projected Storyboard UI Card Overlay */
+    /* 3D World-Space Anchored UI Card */
     .ui-card {
-      position: absolute; top: 50%; right: 5%; transform: translateY(-52%);
-      width: 320px; max-width: 42vw;
-      background: rgba(255,255,255,0.92); backdrop-filter: blur(14px);
-      border: 1px solid rgba(226,232,240,0.95); border-radius: 16px;
-      padding: 16px; box-shadow: 0 20px 50px rgba(15,23,42,.14);
-      pointer-events: none; transition: opacity 0.25s ease, transform 0.25s ease;
+      position: absolute; top: 0; left: 0;
+      width: 268px;
+      background: rgba(255,255,255,0.92); backdrop-filter: blur(12px);
+      border: 1px solid rgba(226,232,240,0.95); border-radius: 14px;
+      padding: 13px 14px; box-shadow: 0 18px 42px rgba(15,23,42,.16);
+      pointer-events: none;
+      transform-origin: center center;
+      will-change: transform, opacity;
+      transition: opacity 0.2s ease;
     }
-    .ui-card.hidden { opacity: 0; transform: translateY(-48%) scale(0.97); }
+    .ui-card.hidden { opacity: 0 !important; }
     .uc-kicker {
       display: inline-block; font-size: 10.5px; font-weight: 700;
       padding: 2px 8px; border-radius: 999px; margin-bottom: 8px;
@@ -347,32 +350,64 @@ function makeArcPrism(cx, cy, cz, rIn, rOut, depth, a0, a1, rgb, steps = 10) {
   return tris;
 }
 
+const easeOutCubic = x => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+const easeOutBack = x => {
+  const t = Math.max(0, Math.min(1, x));
+  const c1 = 1.70158, c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+};
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const win = (t, start, dur) => clamp01((t - start) / dur);
+
+// World-space anchor positions for each shot's 3D-projected UI card
+const CARD_ANCHORS = [
+  [-1.6, 3.85, 0.2],   // Shot A: floating right above main laptop
+  [ 2.25, 2.85, 0.4],  // Shot B: beside the rising 7-category donut ring
+  [ 4.4, 2.95, -0.8],  // Shot C: floating above the growing timeline towers
+  [ 1.8, 3.35, -3.0],  // Shot D: above the local vault & padlock
+  [ 0.2, 3.9, -1.0],   // Shot E: centered hero finale above full world
+];
+
 function buildScene(t) {
   const polys = [];
 
-  // 1. Minimal clay desk plinth
-  polys.push(...makeBox(0, -0.25, -0.5, 16, 0.5, 12, CLAY_DARK));
+  // 1. Minimal clay desk plinth grows outward smoothly (0.0 -> 1.2s)
+  const deskG = easeOutBack(win(t, 0.0, 1.2));
+  polys.push(...makeBox(0, -0.25, -0.5, 16 * deskG, 0.5, 12 * deskG, CLAY_DARK));
 
-  // 2. White-model laptop base & lid (center-left)
-  polys.push(...makeBox(-1.6, 0.14, 0.4, 4.6, 0.24, 3.0, CLAY));
-  polys.push(...makeBox(-1.6, 1.55, -1.05, 4.6, 2.7, 0.16, CLAY));
-  polys.push(...makeBox(-1.6, 1.58, -0.94, 4.2, 2.25, 0.04, CLAY_DEEP));
-
-  // 3. Three floating browser tabs (subtle animated lift during Shot B)
-  const lift = Math.max(0, Math.min(1, (t - 2.8) / 1.8));
-  const tabs = [
-    { x: -3.2, y: 1.9 + lift * 0.45, z: 0.7, col: ACCENTS.study }, // Study tab
-    { x: -1.6, y: 2.0 + lift * 0.65, z: 1.1, col: ACCENTS.work },  // Work tab
-    { x:  0.0, y: 1.85 + lift * 0.35, z: 0.7, col: ACCENTS.game }, // Game tab
-  ];
-  for (const tb of tabs) {
-    polys.push(...makeBox(tb.x, tb.y, tb.z, 1.25, 0.85, 0.09, CLAY));
-    polys.push(...makeBox(tb.x, tb.y + 0.32, tb.z + 0.06, 1.05, 0.13, 0.03, tb.col));
+  // 2. White-model laptop base grows & lid hinges open (0.3 -> 2.1s)
+  const baseG = easeOutBack(win(t, 0.3, 1.0));
+  polys.push(...makeBox(-1.6, 0.14 * baseG, 0.4, 4.6 * baseG, 0.24 * baseG, 3.0 * baseG, CLAY));
+  const lidG = easeOutCubic(win(t, 0.8, 1.4));
+  const lidH = 2.7 * lidG;
+  polys.push(...makeBox(-1.6, 0.22 + lidH / 2, -1.05, 4.6 * baseG, Math.max(0.05, lidH), 0.16, CLAY));
+  if (lidG > 0.2) {
+    const scrCol = t > 4.2 ? [232, 244, 253] : CLAY_DEEP;
+    polys.push(...makeBox(-1.6, 0.25 + lidH * 0.51, -0.94, 4.2 * baseG, 2.25 * lidG, 0.04, scrCol));
   }
 
-  // 4. Sculpted 7-category floating donut ring (rises smoothly after t=4s)
-  const ringRise = Math.max(0, Math.min(1, (t - 4.0) / 2.2));
-  const ringY = 2.1 + Math.sin(ringRise * Math.PI / 2) * 0.35 + Math.sin(t * 1.1) * 0.06;
+  // 3. Staggered popping browser tabs with continuous gentle float (1.8 -> 4.2s)
+  const tabs = [
+    { x: -3.2, y0: 2.35, z: 0.7, col: ACCENTS.study, delay: 1.8 },
+    { x: -1.6, y0: 2.65, z: 1.15, col: ACCENTS.work,  delay: 2.25 },
+    { x:  0.0, y0: 2.25, z: 0.7, col: ACCENTS.game,  delay: 2.7 },
+  ];
+  for (let i = 0; i < tabs.length; i++) {
+    const tb = tabs[i];
+    const g = easeOutBack(win(t, tb.delay, 0.85));
+    if (g <= 0.01) continue;
+    const bob = Math.sin(t * 2.2 + i * 1.4) * 0.1;
+    const y = tb.y0 * Math.min(1.08, g) + bob;
+    polys.push(...makeBox(tb.x, y, tb.z, 1.28 * g, 0.86 * g, 0.09, CLAY));
+    polys.push(...makeBox(tb.x, y + 0.31 * g, tb.z + 0.06, 1.08 * g, 0.14 * g, 0.03, tb.col));
+    // Mini content lines inside each tab
+    polys.push(...makeBox(tb.x - 0.12 * g, y + 0.02 * g, tb.z + 0.055, 0.8 * g, 0.07 * g, 0.02, CLAY_DARK));
+    polys.push(...makeBox(tb.x - 0.2 * g, y - 0.14 * g, tb.z + 0.055, 0.62 * g, 0.07 * g, 0.02, CLAY_DARK));
+  }
+
+  // 4. Sculpted 7-category donut ring: GROWS segment-by-segment clockwise (3.8 -> 7.6s)!
+  const ringRise = easeOutBack(win(t, 3.8, 1.1));
+  const ringY = (0.4 + ringRise * 2.15) + Math.sin(t * 1.4) * 0.09;
   const segSpecs = [
     ["study",  0.00, 0.25],
     ["work",   0.27, 0.48],
@@ -382,36 +417,58 @@ function buildScene(t) {
     ["system", 0.90, 0.95],
     ["other",  0.97, 0.99],
   ];
-  for (const [k, s0, s1] of segSpecs) {
+  for (let i = 0; i < segSpecs.length; i++) {
+    const [k, s0, s1] = segSpecs[i];
+    const sg = easeOutCubic(win(t, 4.0 + i * 0.28, 0.75));
+    if (sg <= 0.02) continue;
+    const sweepEnd = s0 + (s1 - s0) * sg;
     const a0 = -Math.PI / 2 + s0 * Math.PI * 2;
-    const a1 = -Math.PI / 2 + s1 * Math.PI * 2;
-    const rgb = t > 5.0 ? ACCENTS[k] : CLAY;
-    polys.push(...makeArcPrism(0.2, ringY, 0.0, 0.95, 1.48, 0.28, a0, a1, rgb, 7));
+    const a1 = -Math.PI / 2 + sweepEnd * Math.PI * 2;
+    // Slight pop-out pulse when each segment finishes growing
+    const pop = Math.sin(sg * Math.PI) * 0.09;
+    polys.push(...makeArcPrism(0.2, ringY, 0.0, 0.95, 1.48 + pop, 0.28, a0, a1, ACCENTS[k], 8));
   }
 
-  // 5. Chronological timeline stepped blocks (right side)
+  // 5. Chronological timeline towers: staggered vertical EQUALIZER growth (8.0 -> 11.4s)!
   const tlBlocks = [
-    { x: 2.8, h: 0.7, col: ACCENTS.study },
-    { x: 3.6, h: 1.45, col: ACCENTS.work },
-    { x: 4.4, h: 0.95, col: ACCENTS.game },
-    { x: 5.2, h: 0.55, col: ACCENTS.video },
-    { x: 6.0, h: 1.15, col: ACCENTS.study },
+    { x: 2.8, h: 0.9,  col: ACCENTS.study, delay: 8.0 },
+    { x: 3.6, h: 1.75, col: ACCENTS.work,  delay: 8.35 },
+    { x: 4.4, h: 1.25, col: ACCENTS.game,  delay: 8.7 },
+    { x: 5.2, h: 0.75, col: ACCENTS.video, delay: 9.05 },
+    { x: 6.0, h: 1.5,  col: ACCENTS.social, delay: 9.4 },
+    { x: 6.8, h: 1.05, col: ACCENTS.study, delay: 9.75 },
   ];
-  for (const b of tlBlocks) {
-    const c = t > 8.5 ? b.col : CLAY;
-    polys.push(...makeBox(b.x, b.h / 2, -0.8, 0.58, b.h, 0.85, c));
+  for (let i = 0; i < tlBlocks.length; i++) {
+    const b = tlBlocks[i];
+    const g = easeOutBack(win(t, b.delay, 0.9));
+    if (g <= 0.01) continue;
+    const pulse = 1 + Math.sin(t * 2.5 + i * 0.9) * 0.04;
+    const bh = b.h * g * pulse;
+    polys.push(...makeBox(b.x, bh / 2, -0.8, 0.56, bh, 0.82, b.col));
+    // Crisp white cap on top of each timeline bar
+    polys.push(...makeBox(b.x, bh + 0.04, -0.8, 0.58, 0.07, 0.84, CLAY));
   }
 
-  // 6. Local vault cube + padlock (rear right)
-  polys.push(...makeBox(1.8, 0.9, -3.2, 1.8, 1.8, 1.4, CLAY));
-  // Lock body & shackle
-  polys.push(...makeBox(1.8, 1.25, -2.42, 0.72, 0.62, 0.22, t > 12.2 ? [15, 23, 42] : CLAY_DEEP));
-  polys.push(...makeArcPrism(1.8, 1.56, -2.42, 0.17, 0.27, 0.16, Math.PI, 0, CLAY_DEEP, 8));
+  // 6. Local vault cube + padlock snap-down animation (11.8 -> 14.5s)
+  const vg = easeOutBack(win(t, 11.8, 1.1));
+  if (vg > 0.01) {
+    polys.push(...makeBox(1.8, 0.9 * vg, -3.2, 1.8 * vg, 1.8 * vg, 1.4 * vg, CLAY));
+    const lg = easeOutBack(win(t, 12.6, 0.7));
+    if (lg > 0.01) {
+      const shackleDrop = (1 - easeOutCubic(win(t, 13.2, 0.5))) * 0.22;
+      polys.push(...makeBox(1.8, 1.25 * vg, -2.42, 0.72 * lg, 0.62 * lg, 0.22, [15, 23, 42]));
+      polys.push(...makeArcPrism(1.8, 1.56 + shackleDrop, -2.42, 0.17, 0.27, 0.16, Math.PI, 0, CLAY_DEEP, 8));
+    }
+  }
 
-  // 7. Distant admin mini-laptop (cloud sync destination)
-  polys.push(...makeBox(-2.8, 0.12, -4.0, 2.2, 0.2, 1.5, CLAY));
-  polys.push(...makeBox(-2.8, 0.95, -4.68, 2.2, 1.5, 0.12, CLAY));
-  polys.push(...makeBox(-2.8, 0.95, -4.58, 1.9, 1.2, 0.03, t > 13.5 ? ACCENTS.work : CLAY_DEEP));
+  // 7. Distant admin mini-laptop rises in (12.4 -> 14.2s)
+  const ag = easeOutBack(win(t, 12.4, 1.0));
+  if (ag > 0.01) {
+    polys.push(...makeBox(-2.8, 0.12 * ag, -4.0, 2.2 * ag, 0.2 * ag, 1.5 * ag, CLAY));
+    polys.push(...makeBox(-2.8, 0.95 * ag, -4.68, 2.2 * ag, 1.5 * ag, 0.12, CLAY));
+    const litPulse = t > 14.0 && Math.sin(t * 6) > 0 ? ACCENTS.study : ACCENTS.work;
+    polys.push(...makeBox(-2.8, 0.95 * ag, -4.58, 1.9 * ag, 1.2 * ag, 0.03, t > 13.8 ? litPulse : CLAY_DEEP));
+  }
 
   return polys;
 }
@@ -532,28 +589,47 @@ function render() {
     ctx.stroke();
   }
 
-  // Dotted cloud sync arc between local vault and admin laptop
-  ctx.save();
-  ctx.strokeStyle = "rgba(14, 165, 233, 0.78)";
-  ctx.lineWidth = 2;
-  ctx.setLineDash([6, 6]);
-  ctx.lineDashOffset = -curTime * 18;
-  ctx.beginPath();
-  let started = false;
-  for (let i = 0; i <= 24; i++) {
-    const u = i / 24;
-    const pt = [
-      1.8 + (-2.8 - 1.8) * u,
-      1.8 + Math.sin(u * Math.PI) * 2.4,
-      -3.2 + (-4.0 - (-3.2)) * u,
-    ];
-    const p = project(pt, basis, viewCam.fov);
-    if (!p) continue;
-    if (!started) { ctx.moveTo(p[0], p[1]); started = true; }
-    else ctx.lineTo(p[0], p[1]);
+  // Dotted cloud sync arc + animated traveling data packets (visible after t=12.4s)
+  if (curTime > 12.4) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(14, 165, 233, 0.78)";
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([6, 6]);
+    ctx.lineDashOffset = -curTime * 22;
+    ctx.beginPath();
+    let started = false;
+    const arcPts = [];
+    for (let i = 0; i <= 28; i++) {
+      const u = i / 28;
+      const pt = [
+        1.8 + (-2.8 - 1.8) * u,
+        1.8 + Math.sin(u * Math.PI) * 2.4,
+        -3.2 + (-4.0 - (-3.2)) * u,
+      ];
+      arcPts.push(pt);
+      const p = project(pt, basis, viewCam.fov);
+      if (!p) continue;
+      if (!started) { ctx.moveTo(p[0], p[1]); started = true; }
+      else ctx.lineTo(p[0], p[1]);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // 3 glowing packets flying along the arc
+    for (let k = 0; k < 3; k++) {
+      const u = ((curTime * 0.65) + k * 0.33) % 1;
+      const pt = [
+        1.8 + (-2.8 - 1.8) * u,
+        1.8 + Math.sin(u * Math.PI) * 2.4,
+        -3.2 + (-4.0 - (-3.2)) * u,
+      ];
+      const p = project(pt, basis, viewCam.fov);
+      if (!p) continue;
+      ctx.fillStyle = k % 2 === 0 ? "#10b981" : "#0ea5e9";
+      ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.restore();
   }
-  ctx.stroke();
-  ctx.restore();
 
   // Camera path & frustum (always visible in God View when enabled)
   if (showPath && camMode === "god") {
@@ -596,16 +672,45 @@ function render() {
     }
   }
 
-  // Update HUD, UI overlay card & captions
+  // Update HUD, 3D World-Space Anchored UI Card & captions
   const shotIdx = Math.max(0, SHOTS.findIndex(s => curTime >= s.s && curTime <= s.e));
   const shot = SHOTS[shotIdx] || SHOTS[SHOTS.length - 1];
   const card = document.getElementById("ui-card");
-  if (showUI && camMode === "main") {
-    card.classList.remove("hidden");
-    if (lastShotIdx !== shotIdx || lastUiLang !== lang) {
-      card.innerHTML = UI_CARDS[shotIdx][lang];
-      lastShotIdx = shotIdx;
-      lastUiLang = lang;
+  if (showUI) {
+    const anchor3D = CARD_ANCHORS[shotIdx] || CARD_ANCHORS[0];
+    const pr = project(anchor3D, basis, viewCam.fov);
+    if (pr) {
+      if (lastShotIdx !== shotIdx || lastUiLang !== lang) {
+        card.innerHTML = UI_CARDS[shotIdx][lang];
+        lastShotIdx = shotIdx;
+        lastUiLang = lang;
+      }
+      // Subtle spring pop-in when switching to a new shot + distance-based perspective scale
+      const localT = clamp01((curTime - shot.s) / 0.55);
+      const popScale = easeOutBack(localT);
+      const distScale = Math.max(0.58, Math.min(1.08, 7.6 / Math.max(4, pr[2])));
+      const finalScale = distScale * popScale;
+      // Keep card comfortably inside viewport edges
+      const sx = Math.max(150, Math.min(w - 150, pr[0]));
+      const sy = Math.max(125, Math.min(h - 150, pr[1]));
+      card.classList.remove("hidden");
+      card.style.opacity = String(Math.min(1, localT * 2.2));
+      card.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%) scale(${finalScale.toFixed(3)})`;
+      // Draw crisp thin leader line from 3D object anchor to card center
+      ctx.save();
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.28)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pr[0], pr[1]);
+      ctx.lineTo(sx, sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath(); ctx.arc(pr[0], pr[1], 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else {
+      card.classList.add("hidden");
     }
   } else {
     card.classList.add("hidden");
