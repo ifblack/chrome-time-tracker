@@ -1,4 +1,9 @@
+**中文** | [English](README.en.md)
+
 # Chrome 时间统计（v1.0.0 独立版）
+
+- **中英文宣传页 & 隐私政策**：https://ifblack.github.io/chrome-time-tracker/
+- **下载最新安装包**：https://github.com/ifblack/chrome-time-tracker/releases/latest
 
 **默认纯本地、零依赖、按需激活云端同步**的 Chrome 网页使用时间统计插件。
 自动把网页分为 **学习工作 / 游戏娱乐 / 视频社交 / 系统工具 / 其他** 五大类；支持同站（如 YouTube / B站）按标题关键词拆分内容，提供**时间顺序流水**、**一键手动分类**、**中英文切换**与**管理员密码锁**。
@@ -7,11 +12,13 @@
 
 ## 核心功能
 - **纯浏览器独立运行（零 Python 依赖）**：数据保存在 `chrome.storage.local`，默认**不上传任何数据**，Windows / macOS / Linux 全平台 Chrome / Edge / Brave 通用。
-- **5 大分类 + 同站内容拆分**：
-  - 学习工作（课程、文档、编程、设计、AI 工具等）
-  - 游戏娱乐（游戏网站、游戏实况/直播/攻略等）
-  - 视频社交（非课程/非游戏的 YouTube/B站、Shorts、抖音、小红书、Discord 等）
-  - 系统工具（`chrome://`、`127.0.0.1`、`localhost`、Apple/iCloud 等）
+- **7 大分类 + 同站内容拆分**：
+  - 学习（课程、学术、讲座、习题等）
+  - 工作（开发、设计、AI 工具、`localhost` 工作台等）
+  - 游戏（游戏网站、游戏实况/直播/攻略等）
+  - 视频（非学习/非游戏的 YouTube/B站、Shorts、抖音、Netflix 等）
+  - 社交（X/Twitter、Reddit、Instagram、Discord、小红书、微博、知乎等）
+  - 系统工具（`chrome://`、`127.0.0.1`、Apple/iCloud 等）
   - 其他（未命中规则的网页进入「待分类」，点一下即可归类并自动重算历史）
 - **按时长 & 按时间顺序双视图**：弹窗与完整报表均支持切换，连续停留自动合并为时间段。
 - **一键中英文切换**：弹窗与报表页右上角 `EN` / `中文` 按钮，偏好自动同步。
