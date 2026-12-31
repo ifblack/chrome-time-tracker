@@ -11,6 +11,7 @@ Admin views all synced devices at:
     http://<admin-host>:8767/
 """
 import argparse
+import base64
 import html
 import json
 import os
@@ -22,11 +23,93 @@ from collections import defaultdict
 from datetime import date, timedelta
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib import request as urlrequest
+from urllib.parse import urlparse, parse_qs, urlencode
+
+from classifier import classify
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADMIN_DATA_DIR = os.path.join(os.path.dirname(HERE), "admin_data")
+ADGUARD_CFG_PATH = os.path.join(ADMIN_DATA_DIR, "adguard.json")
 os.makedirs(ADMIN_DATA_DIR, exist_ok=True)
+
+
+def load_adguard_cfg():
+    default = {
+        "url": "http://192.168.51.48:8177",
+        "username": "",
+        "password": "",
+        "client": "",
+    }
+    if not os.path.exists(ADGUARD_CFG_PATH):
+        return default
+    try:
+        raw = json.load(open(ADGUARD_CFG_PATH, encoding="utf-8"))
+        if isinstance(raw, dict):
+            default.update(raw)
+    except Exception:
+        pass
+    return default
+
+
+def save_adguard_cfg(cfg_dict):
+    tmp = ADGUARD_CFG_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cfg_dict, f, ensure_ascii=False, indent=2)
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, ADGUARD_CFG_PATH)
+
+
+def fetch_adguard_logs():
+    ac = load_adguard_cfg()
+    base = (ac.get("url") or "").rstrip("/")
+    if not base or not ac.get("username") or not ac.get("password"):
+        return {"configured": False, "items": [], "error": ""}
+    params = {"limit": "200"}
+    client = (ac.get("client") or "").strip()
+    if client:
+        params["search"] = client
+    url = f"{base}/control/querylog?{urlencode(params)}"
+    token = base64.b64encode(f"{ac['username']}:{ac['password']}".encode("utf-8")).decode("ascii")
+    req = urlrequest.Request(url, headers={"Authorization": f"Basic {token}"})
+    try:
+        with urlrequest.urlopen(req, timeout=6) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        return {"configured": True, "items": [], "error": str(e)[:120]}
+
+    raw_items = data.get("data") or []
+    items = []
+    seen = set()
+    for row in raw_items:
+        q = row.get("question") or {}
+        dom = str(q.get("name") or "").rstrip(".")
+        if not dom:
+            continue
+        cli = str(row.get("client") or "")
+        if client and client.lower() not in cli.lower() and client.lower() not in str(row.get("client_info", {}).get("name", "")).lower():
+            continue
+        # Deduplicate repeated DNS lookups of same domain per minute for readability
+        ts_str = str(row.get("time") or "")
+        hm = ts_str[11:16] if len(ts_str) >= 16 else ts_str
+        key = (hm, dom, cli)
+        if key in seen:
+            continue
+        seen.add(key)
+        cat = classify(f"https://{dom}/", dom)["category"]
+        items.append({
+            "time": hm,
+            "domain": dom,
+            "client": row.get("client_info", {}).get("name") or cli,
+            "category": cat,
+            "reason": row.get("reason") or "",
+        })
+        if len(items) >= 60:
+            break
+    return {"configured": True, "items": items, "error": ""}
 
 _lock = threading.Lock()
 SYNC_TOKEN = ""
@@ -135,6 +218,42 @@ def _fmt(sec):
     return f"{m} 分钟"
 
 
+def render_adguard_card():
+    ac = load_adguard_cfg()
+    res = fetch_adguard_logs()
+    labels = {"study": "学习工作", "game": "游戏", "video": "视频社交", "system": "系统工具", "other": "其他"}
+    if res.get("error"):
+        status = f"<div style='color:#be123c;background:#fff1f2;padding:8px 10px;border-radius:8px;font-size:12.5px;margin:10px 0'>连接 AdGuard Home 失败：{html.escape(res['error'])}</div>"
+    elif res.get("configured"):
+        status = f"<div style='color:#047857;background:#ecfdf5;padding:8px 10px;border-radius:8px;font-size:12.5px;margin:10px 0'>已连接 {html.escape(ac['url'])}（显示最近 {len(res['items'])} 条域名记录）</div>"
+    else:
+        status = "<div style='color:#475569;background:#f8fafc;padding:8px 10px;border-radius:8px;font-size:12.5px;margin:10px 0'>填入 AdGuard Home 账号密码后，可在这里统一查看 iPhone 等全屋设备的 DNS 域名记录。</div>"
+
+    rows = "".join(
+        f"<tr><td class='mono' style='width:68px;color:#64748b'>{html.escape(it['time'])}</td>"
+        f"<td style='width:88px'><span class='badge badge-{it['category']}'>{labels.get(it['category'], '其他')}</span></td>"
+        f"<td>{html.escape(it['domain'])}</td>"
+        f"<td style='width:140px;color:#64748b;font-size:12px'>{html.escape(it['client'])}</td></tr>"
+        for it in res.get("items") or []
+    )
+    table = (
+        f"<table style='margin-top:10px'><thead><tr><th>时间</th><th>分类</th><th>访问域名</th><th>设备</th></tr></thead><tbody>{rows}</tbody></table>"
+        if rows else ""
+    )
+    return f"""<div class="card">
+<h3 style="margin:0 0 6px">📱 AdGuard Home DNS 记录（iPhone / 全屋设备）</h3>
+{status}
+<form method="post" action="/api/adguard/config" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+  <input type="url" name="url" value="{html.escape(ac['url'], quote=True)}" placeholder="http://192.168.51.48:8177" style="flex:1;min-width:190px;padding:7px 9px;border:1px solid #e5e9f0;border-radius:8px">
+  <input type="text" name="username" value="{html.escape(ac['username'], quote=True)}" placeholder="AdGuard 用户名" style="width:130px;padding:7px 9px;border:1px solid #e5e9f0;border-radius:8px">
+  <input type="password" name="password" value="" placeholder="{'已保存(留空不改)' if ac['password'] else 'AdGuard 密码'}" style="width:130px;padding:7px 9px;border:1px solid #e5e9f0;border-radius:8px">
+  <input type="text" name="client" value="{html.escape(ac['client'], quote=True)}" placeholder="筛选设备IP/名称(可选)" style="width:165px;padding:7px 9px;border:1px solid #e5e9f0;border-radius:8px">
+  <button type="submit" style="border:0;background:#0f172a;color:#fff;padding:7px 14px;border-radius:8px;font-weight:600;cursor:pointer">保存并拉取</button>
+</form>
+{table}
+</div>"""
+
+
 def render_admin_page(selected_device=None, start=None, end=None):
     devices = list_devices()
     today = date.today()
@@ -142,15 +261,19 @@ def render_admin_page(selected_device=None, start=None, end=None):
     end = end or today
 
     if not devices:
-        return """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+        return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>管理员总览 · Chrome 时间统计</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#f4f6f9;color:#0f172a;margin:0;padding:48px 20px}
-.card{max-width:560px;margin:0 auto;background:#fff;border:1px solid #e5e9f0;border-radius:16px;padding:32px;text-align:center}
-code{background:#f1f5f9;padding:2px 6px;border-radius:6px;font-size:13px}</style></head>
-<body><div class="card"><h2>管理员总览</h2>
+<style>*{{box-sizing:border-box}}body{{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#f4f6f9;color:#0f172a;margin:0;padding:36px 20px}}
+.wrap{{max-width:960px;margin:0 auto}}.card{{background:#fff;border:1px solid #e5e9f0;border-radius:16px;padding:24px;margin-bottom:14px}}
+table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{padding:8px;border-bottom:1px solid #f1f5f9;text-align:left}}.mono{{white-space:nowrap;font-variant-numeric:tabular-nums}}
+.badge{{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}}
+.badge-study{{background:#ecfdf5;color:#047857}}.badge-game{{background:#fff1f2;color:#be123c}}.badge-video{{background:#fffbeb;color:#b45309}}.badge-system{{background:#eef2ff;color:#4338ca}}.badge-other{{background:#f1f5f9;color:#475569}}
+code{{background:#f1f5f9;padding:2px 6px;border-radius:6px;font-size:13px}}</style></head>
+<body><div class="wrap"><div class="card" style="text-align:center"><h2>管理员总览</h2>
 <p style="color:#64748b">暂未收到任何设备同步的数据。</p>
 <p style="font-size:13px;color:#475569;line-height:1.7">请在客户端的「管理设置 → 云端同步」中填入本机地址：<br><code>http://本服务器IP:端口/api/sync</code></p>
-</div></body></html>"""
+</div>{render_adguard_card()}</div></body></html>"""
 
     dev_ids = {d["device_id"] for d in devices}
     if not selected_device or selected_device not in dev_ids:
@@ -247,6 +370,7 @@ table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{padding:9px 8p
 <tbody>{page_rows}</tbody></table>
 <table id="t-tl" style="display:none"><thead><tr><th>时间段</th><th>分类</th><th>网页 / 应用</th><th class="num">持续时长</th></tr></thead>
 <tbody>{tl_rows}</tbody></table></div>
+{render_adguard_card()}
 <script>
 function showTab(w){{
   document.getElementById('t-dur').style.display = w==='dur'?'':'none';
@@ -350,6 +474,24 @@ class AdminHandler(BaseHTTPRequestHandler):
                 _SESSIONS.pop(tok, None)
             self.send_response(302)
             self.send_header("Set-Cookie", "ct_admin_srv=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0")
+            self.send_header("Location", "/")
+            self.end_headers()
+            return
+
+        if path == "/api/adguard/config":
+            if not self._is_logged_in():
+                return self._send_html(401, render_login_page("请先登录"))
+            qs = parse_qs(raw_body.decode("utf-8", errors="replace"))
+            cur = load_adguard_cfg()
+            pw_in = (qs.get("password") or [""])[0]
+            updated = {
+                "url": ((qs.get("url") or [cur["url"]])[0]).strip().rstrip("/"),
+                "username": ((qs.get("username") or [""])[0]).strip(),
+                "password": pw_in if pw_in else cur.get("password", ""),
+                "client": ((qs.get("client") or [""])[0]).strip(),
+            }
+            save_adguard_cfg(updated)
+            self.send_response(302)
             self.send_header("Location", "/")
             self.end_headers()
             return
