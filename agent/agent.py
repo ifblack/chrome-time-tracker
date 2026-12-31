@@ -1775,6 +1775,35 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(out)
 
 
+def poll_running_games():
+    """Fallback for root LaunchDaemons (no GUI System Events access):
+    detect active game app processes via `ps` with zero OS permission popups.
+    """
+    game_markers = [
+        ("EpicGamesLauncher", "Epic Games Launcher"),
+        ("FortniteClient", "Fortnite"),
+        ("Roblox", "Roblox"),
+        ("Minecraft", "Minecraft"),
+        ("steam_osx", "Steam"),
+        ("LagoFast", "LagoFast"),
+        ("Foldit", "Foldit"),
+        ("LeagueOfLegends", "League of Legends"),
+        ("GenshinImpact", "Genshin Impact"),
+        ("Battle.net", "Battle.net"),
+    ]
+    while True:
+        try:
+            out = subprocess.run(["ps", "-ax", "-o", "comm="], capture_output=True,
+                                 text=True, timeout=4).stdout
+            for needle, app_name in game_markers:
+                if needle.lower() in out.lower():
+                    record({"app": app_name, "title": app_name, "ts": time.time(), "idle": False})
+                    break
+        except Exception:
+            pass
+        time.sleep(5)
+
+
 def poll_frontmost_app():
     """macOS: count non-Chrome foreground apps (games, Word, etc.)."""
     script = ('tell application "System Events" to get name of first process '
@@ -1811,6 +1840,7 @@ if __name__ == "__main__":
         raise SystemExit(0)
     if args.apps and platform.system() == "Darwin":
         threading.Thread(target=poll_frontmost_app, daemon=True).start()
+        threading.Thread(target=poll_running_games, daemon=True).start()
     reclassify_all_data()
     threading.Thread(target=sync_worker, daemon=True).start()
     print(f"Chrome time agent on http://127.0.0.1:{args.port}/")
