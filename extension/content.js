@@ -19,7 +19,7 @@ function stopHeartbeat() {
 }
 
 function heartbeat() {
-  if (document.visibilityState !== "visible") return;
+  if (document.visibilityState !== "visible" || !document.hasFocus()) return;
   if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) {
     stopHeartbeat();
     return;
@@ -42,5 +42,6 @@ function heartbeat() {
   }
 }
 
+window.addEventListener("focus", heartbeat, { passive: true });
 heartbeat();
 timer = setInterval(heartbeat, 5000);
