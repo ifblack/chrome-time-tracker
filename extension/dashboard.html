@@ -162,6 +162,22 @@
               <button type="button" class="btn-soft" id="btn-logout">锁定退出</button>
             </div>
             <hr class="divider">
+            <label class="chk-row"><input type="checkbox" id="gl-enabled"> 启用每日游戏时间上限（超时自动处理）</label>
+            <div class="field-row">
+              <div class="field">
+                <label>每日上限（分钟）</label>
+                <input type="number" id="gl-minutes" min="1" max="720" value="60">
+              </div>
+              <div class="field">
+                <label>超时后动作</label>
+                <select id="gl-action" style="width:100%;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;font-family:inherit;background:#fff">
+                  <option value="close">直接关闭游戏标签页</option>
+                  <option value="block">跳转到提醒拦截页</option>
+                </select>
+              </div>
+            </div>
+            <button type="button" class="btn-primary" id="btn-save-gl">保存游戏限时设置</button>
+            <hr class="divider">
             <div class="field-row">
               <div class="field"><label>原密码</label><input type="password" id="pw-old"></div>
               <div class="field"><label>新密码（至少 4 位）</label><input type="password" id="pw-new"></div>

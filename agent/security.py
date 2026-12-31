@@ -79,6 +79,10 @@ def default_config(hostname: str = "mac") -> dict:
     return {
         "admin_password": None,
         "paused": False,
+        "game_limit": {
+            "enabled": False,
+            "limit_minutes": 60,
+        },
         "sync": {
             "enabled": False,
             "endpoint_url": "",
@@ -103,6 +107,8 @@ def load_config(path: str, hostname: str = "mac") -> dict:
         if isinstance(raw, dict):
             cfg["admin_password"] = raw.get("admin_password")
             cfg["paused"] = bool(raw.get("paused", False))
+            if isinstance(raw.get("game_limit"), dict):
+                cfg["game_limit"].update(raw["game_limit"])
             if isinstance(raw.get("sync"), dict):
                 cfg["sync"].update(raw["sync"])
     except Exception:

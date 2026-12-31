@@ -25,6 +25,11 @@ function defaultConfig() {
   return {
     admin_password: null,
     paused: false,
+    game_limit: {
+      enabled: false,
+      limit_minutes: 60,
+      action: "close", // "close" | "block"
+    },
     sync: {
       enabled: false,
       endpoint_url: "",
@@ -84,6 +89,7 @@ export async function getConfig() {
   return {
     admin_password: raw.admin_password || null,
     paused: Boolean(raw.paused),
+    game_limit: { ...def.game_limit, ...(raw.game_limit || {}) },
     sync: { ...def.sync, ...(raw.sync || {}) },
   };
 }
@@ -247,7 +253,16 @@ export async function recordHeartbeat(msg) {
     confidence: res.confidence,
   };
   await chrome.storage.local.set({ [KEY_PREV]: nextPrev });
-  return res;
+  let limit_hit = false;
+  if (res.category === "game" && cfg.game_limit?.enabled) {
+    const limitSec = Math.max(1, Number(cfg.game_limit.limit_minutes || 60)) * 60;
+    const snap = await getDaySnap(today);
+    const usedSec = Number((snap.totals_seconds || {}).game || 0);
+    if (usedSec >= limitSec) {
+      limit_hit = true;
+    }
+  }
+  return { ...res, limit_hit, limit_action: cfg.game_limit?.action || "close" };
 }
 
 export async function reclassifyAllData(rulesInput = null) {

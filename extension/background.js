@@ -19,11 +19,22 @@ chrome.runtime.onStartup.addListener(() => {
 
 ensureAlarms();
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg !== "object") return;
   if (msg.type === "heartbeat") {
     recordHeartbeat(msg)
-      .then(res => sendResponse({ ok: true, ...res }))
+      .then(async (res) => {
+        if (res && res.limit_hit && sender.tab && typeof sender.tab.id === "number") {
+          const tabId = sender.tab.id;
+          if (res.limit_action === "block") {
+            const url = chrome.runtime.getURL("blocked.html");
+            chrome.tabs.update(tabId, { url }).catch(() => {});
+          } else {
+            chrome.tabs.remove(tabId).catch(() => {});
+          }
+        }
+        sendResponse({ ok: true, ...res });
+      })
       .catch(() => sendResponse({ ok: false }));
     return true;
   }

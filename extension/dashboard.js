@@ -429,6 +429,10 @@ async function openAdminModal() {
 }
 
 async function fillAdminForms() {
+  const gl = cfg.game_limit || {};
+  document.getElementById("gl-enabled").checked = Boolean(gl.enabled);
+  document.getElementById("gl-minutes").value = gl.limit_minutes || 60;
+  document.getElementById("gl-action").value = gl.action === "block" ? "block" : "close";
   const sc = cfg.sync || {};
   document.getElementById("sync-enabled").checked = Boolean(sc.enabled);
   document.getElementById("sync-url").value = sc.endpoint_url || "";
@@ -490,6 +494,21 @@ document.getElementById("btn-toggle-pause").addEventListener("click", async () =
   await saveConfig(cfg);
   updateHeaderStatus();
   showMsg(cfg.paused ? (currentLang === "en" ? "Tracking paused." : "已暂停统计") : (currentLang === "en" ? "Tracking resumed." : "已恢复统计"), true);
+});
+
+document.getElementById("btn-save-gl").addEventListener("click", async () => {
+  cfg.game_limit = {
+    enabled: document.getElementById("gl-enabled").checked,
+    limit_minutes: Math.max(1, Math.min(720, Number(document.getElementById("gl-minutes").value) || 60)),
+    action: document.getElementById("gl-action").value === "block" ? "block" : "close",
+  };
+  await saveConfig(cfg);
+  showMsg(
+    cfg.game_limit.enabled
+      ? (currentLang === "en" ? `Game limit enabled: ${cfg.game_limit.limit_minutes} min/day.` : `已开启游戏限时：每天最多 ${cfg.game_limit.limit_minutes} 分钟`)
+      : (currentLang === "en" ? "Game limit disabled." : "已关闭游戏限时"),
+    true
+  );
 });
 
 document.getElementById("btn-logout").addEventListener("click", async () => {

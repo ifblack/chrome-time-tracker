@@ -128,6 +128,24 @@ def record(ev):
         prev = {"ts": now, "idle": bool(ev.get("idle")), "title": ev.get("title", ""),
                 "item": item, "domain": domain, **result}
         _save()
+        # Enforce daily game time limit for desktop game apps on macOS
+        gl = cfg.get("game_limit") or {}
+        if (
+            gl.get("enabled")
+            and result.get("category") == "game"
+            and totals.get("game", 0) >= max(1, int(gl.get("limit_minutes") or 60)) * 60
+        ):
+            app_name = ev.get("app") or ""
+            if app_name and app_name != "Google Chrome" and platform.system() == "Darwin":
+                safe_app = app_name.replace('"', '\\"')
+                threading.Thread(
+                    target=lambda n=safe_app: subprocess.run(
+                        ["osascript", "-e", f'tell application "{n}" to quit'],
+                        capture_output=True, timeout=5
+                    ),
+                    daemon=True,
+                ).start()
+                result["limit_hit"] = True
         return result
 
 
@@ -1618,6 +1636,20 @@ class Handler(BaseHTTPRequestHandler):
                     prev = None
                 security.save_config(CONFIG_PATH, cfg)
             return self._send_json(200, {"ok": True, "paused": paused})
+
+        if path == "/api/admin/game_limit":
+            if not self._require_admin():
+                return
+            with lock:
+                gl = cfg.setdefault("game_limit", {"enabled": False, "limit_minutes": 60})
+                gl["enabled"] = bool(body.get("enabled"))
+                try:
+                    gl["limit_minutes"] = max(1, min(720, int(body.get("limit_minutes") or 60)))
+                except (TypeError, ValueError):
+                    gl["limit_minutes"] = 60
+                security.save_config(CONFIG_PATH, cfg)
+                out = dict(gl)
+            return self._send_json(200, {"ok": True, "game_limit": out})
 
         if path == "/api/admin/shutdown":
             if not self._require_admin():
