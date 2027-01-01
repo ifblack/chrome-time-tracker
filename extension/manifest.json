@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chrome 时间统计",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "默认纯本地统计每个网页使用时间，智能区分学习工作、游戏娱乐、视频社交与系统工具；支持时间顺序查看、一键手动分类、管理员密码与可选云端同步。",
   "icons": {
     "16": "icons/icon16.png",
